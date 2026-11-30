@@ -3,10 +3,15 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.24.1 (2026-11-30)
+
+Pairs with
+[SbAe9-Drv v0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1);
+0.24.0 works with it too.
 
 - AE-7: headphone profiles are no longer marked untested: a custom profile
-  was loaded and heard on a real AE-7 (driver 0.13.0).
+  was loaded and heard on a real AE-7. Making your own (`ae9-hp-profile`) on
+  a PC with only an AE-7 needs driver 0.13.1; 0.13.0's tool refuses there.
 - Settings > Application > Notices: turn off Playback's "headphones plugged
   in, but it plays on Speakers" notice for good.
 - `tools/fake_ae7.py` opens the app on a fake AE-7, to look at its pages

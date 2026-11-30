@@ -11,7 +11,7 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.13.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.0).
+[SbAe9-Drv v0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1).
 It also runs the **Sound Blaster AE-7** with the driver's experimental AE-7
 support (see [below](#sound-blaster-ae-7-experimental)).
 
@@ -56,8 +56,9 @@ doesn't have:
   DSP mode (48 kHz, stereo and 5.1), Headphone Gain (Low / Normal / High
   load), the DAC filter (three filters), headphone and mic plug indicators,
   Virtual 7.1 (it stays on: for headphones without it, turn SBX Surround off
-  or use Direct Mode, as in Creative's software), headphone profiles, the
-  mic and What U Hear, CrystalVoice.
+  or use Direct Mode, as in Creative's software), headphone profiles
+  (making your own on a PC with only an AE-7 needs driver 0.13.1), the mic
+  and What U Hear, CrystalVoice.
 - **Not there:** the head unit, optical in and out (so no Encoder page),
   native DSD, Speaker Setup (bass redirect, levels, distances), 176.4 kHz,
   a 24-bit playback choice (the AE-7 plays 32-bit), the mic monitor.
@@ -262,6 +263,7 @@ For everything, use the latest
 | `ae9-reload` with the app open | [0.12.13](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.12.13) |
 | Native DSD64 for players that open the card directly (on by default from [0.12.15](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.12.15)) | [0.12.14](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.12.14) |
 | The Sound Blaster AE-7 (experimental), the card's model read from the driver | [0.13.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.0) |
+| Custom headphone profiles on a PC with only an AE-7 | [0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1) |
 
 </details>
 
