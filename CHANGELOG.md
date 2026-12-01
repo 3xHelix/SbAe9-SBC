@@ -13,7 +13,11 @@ and the AE-7 work as before: there the EQ needs SBX on.
   and Movie profiles switch the EQ on, and so do profiles you saved with it
   on. Don't want it? Switch the EQ off on the Equalizer page.
 - The Equalizer page follows the driver: with SBX off it draws the curve as
-  active, and says so, when the EQ is heard.
+  active, with no notice, when the EQ is heard. Where it isn't heard (older
+  drivers, the AE-7) the "SBX is off, so the EQ is bypassed" notice stays.
+- Equalizer: no more "The EQ is off" notice; the switch at the top shows it.
+- SBX Profile: no more "SBX is off" notice at the top. The effects still need
+  SBX on.
 - Scout Mode with SBX off: the page says that neither Scout's curve nor
   yours is heard.
 - What U Hear: its text says the stream is as sent only with SBX **and** the

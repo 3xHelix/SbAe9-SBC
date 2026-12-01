@@ -8,7 +8,6 @@ import support as S
 from sbae9kit import testing as kt
 from sbcommand import card as C, pages
 
-HEARD = "the EQ is still heard"
 BYPASSED = "so the EQ is bypassed"
 
 
@@ -34,10 +33,10 @@ class EqPathTest(S.AppTestCase):
             self.assertTrue(pg.banner.isHidden())
 
     def test_sbx_off(self):
-        self.check(self.state(), True, HEARD)
+        self.check(self.state(), True, None)
 
     def test_sbx_off_eq_off(self):
-        self.check(self.state(eq=False), False, "The EQ is off")
+        self.check(self.state(eq=False), False, None)
 
     def test_sbx_on(self):
         self.check(self.state(sbx=True), True, None)
@@ -59,7 +58,17 @@ class EqPathTest(S.AppTestCase):
         pg = self.state(eq_alone=False)
         self.mixer.set_inactive(C.EQ_ON, False)     # only an INFO event
         S.process(50)
-        self.check(pg, True, HEARD)
+        self.check(pg, True, None)
+
+    def test_sbx_page_notice(self):
+        """SBX off has no notice on the SBX page; Direct Mode still has."""
+        if C.DIRECT not in self.mixer.controls:
+            self.mixer.add_bool(C.DIRECT, False)
+        for direct, sbx in ((False, False), (False, True), (True, False)):
+            self.state(direct=direct, sbx=sbx)
+            pg = self.page(pages.SbxPage)
+            pg.refresh()
+            self.assertEqual(pg.banner.isHidden(), not direct)
 
     def test_effects_still_need_sbx(self):
         self.state()

@@ -363,10 +363,7 @@ class SbxPage(Page):
             self.banner.text.setText("Direct Mode is on: audio goes straight to the DAC and the SBX "
                                      "effects are bypassed. Changes here are kept for when it's off.")
             self.banner.button.show()
-        elif not sbx:
-            self.banner.text.setText("SBX is off. Switch it on (top left) to hear the effects.")
-            self.banner.button.hide()
-        self.banner.setVisible(direct or not sbx)
+        self.banner.setVisible(direct)
         for e, ec in self.effects.items():
             on, lvl = snap["fx"][e]
             ec.set_state(on, lvl)
@@ -535,10 +532,6 @@ class EqPage(Page):
             msg = "Direct Mode is on, so the EQ is bypassed (Playback page)."
         elif not sbx and not self.card.eq_path:
             msg = "SBX is off, so the EQ is bypassed (SBX Profile page)."
-        elif not on:
-            msg = "The EQ is off. Moving a band switches it on."
-        elif not sbx:
-            msg = "SBX is off: the effects are silent, but the EQ is still heard."
         else:
             msg = ""
         self.banner.text.setText(msg)
