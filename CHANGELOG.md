@@ -3,6 +3,22 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+Ready for driver 0.14, where the AE-9's EQ works with SBX off. Older drivers
+and the AE-7 work as before: there the EQ needs SBX on.
+
+- **If your EQ is on and SBX is off, you will hear the EQ after updating to
+  driver 0.14.** Until then it was silent with SBX off. The built-in Gaming
+  and Movie profiles switch the EQ on, and so do profiles you saved with it
+  on. Don't want it? Switch the EQ off on the Equalizer page.
+- The Equalizer page follows the driver: with SBX off it draws the curve as
+  active, and says so, when the EQ is heard.
+- Scout Mode with SBX off: the page says that neither Scout's curve nor
+  yours is heard.
+- What U Hear: its text says the stream is as sent only with SBX **and** the
+  EQ off.
+
 ## 0.24.1 (2026-11-30)
 
 Pairs with

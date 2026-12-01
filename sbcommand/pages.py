@@ -382,11 +382,12 @@ class EqPage(Page):
         self.sw = ToggleSwitch()
         self.sw.setToolTip("Equalizer on/off")
         self.sw.toggled.connect(lambda on: self.card.set(C.EQ_ON, on))
-        self.header("Equalizer", self.sw, [info_button(
+        self.header("Equalizer", self.sw, [info_button(lambda: (
             "A 10-band graphic EQ on the AE-9's DSP, with Creative's 20 presets.\n\n"
             "Drag a point (or scroll over it) to change a band by 1 dB. Pre-gain, on the left, "
             "lowers the level going into the EQ so boosts don't clip.\n\n"
-            "Save your own curves with +. The EQ is heard when Direct Mode is off and SBX is on.")])
+            "Save your own curves with +. The EQ is heard when Direct Mode is off and SBX is on"
+            + (" (from driver 0.14, with SBX off too)." if C.is_ae9() else ".")))])
 
         row = QHBoxLayout()
         row.setSpacing(10)
@@ -523,16 +524,21 @@ class EqPage(Page):
         on = bool(self.card.get(C.EQ_ON))
         self.sw.setCheckedSilently(on)
         self.graph.set_values(vals)
-        audible = on and self.card.dsp_active
+        audible = on and self.card.eq_path
         self.graph.setActive(audible)
-        if self.card.get(C.SCOUT):
+        sbx = bool(self.card.get(C.SBX))
+        if self.card.get(C.SCOUT) and not sbx and not C.direct_on(self.card):
+            msg = "Scout Mode is on with SBX off, so neither its EQ curve nor yours is heard."
+        elif self.card.get(C.SCOUT):
             msg = "Scout Mode is on and is using the EQ. Turn it off to get your EQ back."
         elif C.direct_on(self.card):
             msg = "Direct Mode is on, so the EQ is bypassed (Playback page)."
-        elif not self.card.get(C.SBX):
+        elif not sbx and not self.card.eq_path:
             msg = "SBX is off, so the EQ is bypassed (SBX Profile page)."
         elif not on:
             msg = "The EQ is off. Moving a band switches it on."
+        elif not sbx:
+            msg = "SBX is off: the effects are silent, but the EQ is still heard."
         else:
             msg = ""
         self.banner.text.setText(msg)
@@ -2758,7 +2764,7 @@ class RecordingPage(Page):
                          "Records what the card plays: games, music, calls, all of it, at "
                          "48 or 96 kHz (96 kHz with driver 0.9.5+). Handy for streaming or "
                          "capturing the card's own output. With SBX on you get the effects too; "
-                         "with SBX off it's the stream exactly as sent.",
+                         "with SBX and the EQ off it's the stream exactly as sent.",
                          "ae9-what-u-hear.conf", rate_choice=True, profile=True),
             InputSection("rear_rca", "Head unit rear RCA", "AE-9 Rear RCA In", 3,
                          "The RCA L/R jacks on the back of the head unit (Creative calls this "
