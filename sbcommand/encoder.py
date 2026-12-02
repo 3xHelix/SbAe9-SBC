@@ -87,6 +87,8 @@ def missing(mode, nodes=None):
         if not os.path.exists(UNIT_PATH):
             return "Run install.sh once: it installs the optical out's background service."
         return ""
+    if not C.has_encoder():
+        return C.for_card("The AE-9 has no encoder (Dolby / DTS on optical).")
     if not shutil.which("ffmpeg"):
         return "Needs ffmpeg (Fedora: sudo dnf install ffmpeg-free)."
     if ENCODERS[mode][1] not in ffmpeg_encoders():

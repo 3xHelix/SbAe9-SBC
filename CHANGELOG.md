@@ -5,8 +5,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
-Ready for driver 0.14, where the AE-9's EQ works with SBX off. Older drivers
-and the AE-7 work as before: there the EQ needs SBX on.
+Ready for driver 0.14: the AE-9's EQ works with SBX off, and the AE-7 gets
+speaker setup, optical out, more DSP-mode rates and its Microphone / Line-In
+choice. Older drivers work as before; on the AE-7 the EQ still needs SBX on.
 
 - **If your EQ is on and SBX is off, you will hear the EQ after updating to
   driver 0.14.** Until then it was silent with SBX off. The built-in Gaming
@@ -22,6 +23,25 @@ and the AE-7 work as before: there the EQ needs SBX on.
   yours is heard.
 - What U Hear: its text says the stream is as sent only with SBX **and** the
   EQ off.
+
+AE-7 (experimental), with driver 0.14:
+
+- Speaker Setup: bass redirect, crossover, subwoofer boost, and each
+  speaker's level and distance. On the AE-7 the levels only cut (-12 to
+  0 dB), and the sliders stop at 0 dB. Not tested on an AE-7 yet: the page
+  says so.
+- Optical out, its own output ("AE-7 Optical Out", 44.1-192 kHz) and the
+  mirror switch. Optical is silent while Direct Mode plays 44.1 or 88.2 kHz,
+  and the page says why. Not tested on an AE-7 yet: the page says so.
+- "Optical out plays: Main output with effects (SBX / EQ)" works on the AE-7
+  too, at 44.1 or 48 kHz. Not tested on an AE-7 yet.
+- No encoder on the AE-7: Dolby / DTS isn't offered there, though the card
+  now has an optical output (the Encoder page was already hidden).
+- DSP mode (Direct Mode off) at 44.1, 48, 88.2 and 96 kHz, up from 48 only.
+  With driver 0.13.x it stays at 48 kHz, as before.
+- Recording: the card's Line-in / Mic-in jack takes a microphone or a line
+  source; pick which. It can't switch while something records.
+- `tools/fake_ae7.py --0.14` shows these on a fake AE-7.
 
 ## 0.24.1 (2026-11-30)
 

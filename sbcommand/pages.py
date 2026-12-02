@@ -723,7 +723,7 @@ class PlaybackPage(Page):
         ob.setSpacing(8)
         oh = QHBoxLayout()
         oh.addWidget(label("Optical Out (S/PDIF)", "sectionTitle"))
-        oh.addWidget(info_button(OPTICAL_TIP))
+        oh.addWidget(info_button(optical_tip))
         oh.addStretch()
         ob.addLayout(oh)
         orow = QHBoxLayout()
@@ -736,6 +736,9 @@ class PlaybackPage(Page):
         ob.addLayout(orow)
         self.optical_note = label("", "hint", wrap=True)
         ob.addWidget(self.optical_note)
+        self.optical_untested = label("", "hint", wrap=True)
+        self.optical_untested.setVisible(False)
+        ob.addWidget(self.optical_untested)
 
         # driver 0.12.0: optical is also its own output (hw:AE9,4)
         self.oo_box = QWidget()
@@ -1287,6 +1290,8 @@ class PlaybackPage(Page):
             why.append("5.1 stream")
         if not live and pipewire.card_dsd():
             why.append("native DSD")      # RCA out and headphones only
+        if C.direct_on(self.card) and C.optical_silent_direct(rate):
+            why.append(f"Direct Mode at {rate / 1000:g} kHz")
         return why
 
     def _optical_default(self):
@@ -1353,7 +1358,7 @@ class PlaybackPage(Page):
         mode = self.ctx.settings["encoder"]
         if mode == encoder.FX:
             return encoder.FX
-        if mode in encoder.ENCODERS:
+        if mode in encoder.ENCODERS and C.has_encoder():
             return "enc"
         return "mirror" if self._mirroring() and self.card.has(C.OPTICAL_MIRROR) else "own"
 
@@ -1366,7 +1371,8 @@ class PlaybackPage(Page):
         keys = ["own"] + (["mirror"] if has_mirror else [])
         if (n.what_u_hear and n.optical_out) or cur == encoder.FX:
             keys.append(encoder.FX)
-        keys.append("enc")
+        if C.has_encoder():
+            keys.append("enc")
         texts = [self.PLAYS[k].format(encoder.ENCODERS[enc][0]) for k in keys]
         if not has_mirror:
             texts[0] = "Its own output (mirrors the main output while idle)"
@@ -1388,6 +1394,9 @@ class PlaybackPage(Page):
                     + ("now." if playing else "while the main output plays.")
                     + " It runs about 20–45 ms behind the main output: with both audible "
                     "you'll hear an echo. The headphone profile isn't in it.")
+            if C.untested(C.OPTICAL_OUT):
+                note += C.for_card(" On the AE-7 it runs at 44.1 or 48 kHz (What U Hear's "
+                                   "rates). Not tested on an AE-7 yet.")
             if not encoder.active():
                 note = (encoder.missing(encoder.FX, n)
                         or f"Picked, but not running: see journalctl --user -u {encoder.UNIT}.")
@@ -1426,6 +1435,11 @@ class PlaybackPage(Page):
         has = self.card.has(C.OPTICAL_OUT)
         self.optical_box.setVisible(has)
         self.optical_missing.setVisible(not has)
+        untested = has and C.untested(C.OPTICAL_OUT)
+        self.optical_untested.setVisible(untested)
+        if untested:
+            self.optical_untested.setText(C.for_card(
+                "Experimental: optical out hasn't been tested on the AE-9 yet."))
         if not has:
             return
         sep = self._refresh_separate(self.ctx.pw.nodes)
@@ -1514,6 +1528,17 @@ OPTICAL_TIP = ("Optical (S/PDIF) out plays what the main output plays, so you ca
                "stops, the mirror comes back.\n\n"
                "From driver 0.12.1 mirroring is a switch, off by default: optical then "
                "plays only what apps send to AE-9 Optical Out.")
+
+
+
+def optical_tip():
+    """OPTICAL_TIP, worded for the card; the AE-7 adds what's its own."""
+    if C.is_ae9():
+        return OPTICAL_TIP
+    return C.for_card(OPTICAL_TIP) + C.for_card(
+        "\n\nOn the AE-7, optical is silent while Direct Mode plays 44.1 or 88.2 kHz "
+        "(the card's optical transmitter feeds its DAC then).")
+
 
 SURROUND_CFGS = ("4.0", "4.1", "5.1")
 MIC_NAME = "AE-9 Head Unit Mic / Aux"
@@ -1756,6 +1781,9 @@ DSD_TIP = ("The card plays DSD64 (2.8224 MHz) natively, straight to the DAC.\n"
            "See the driver's docs/USING.md, \"Native DSD64\".")
 PHANTOM_TIP = ("48 V phantom power for the head unit's XLR/TRS jack, for condenser mics "
                "that need it. The head unit's own button switches it too.")
+JACK_TIP = ("The card's Line-in / Mic-in jack takes a microphone or a line-level source "
+            "(a mixer, a phone, another device's line out): pick what's plugged in.\n\n"
+            "It can't switch while something records from the card: stop the recording first.")
 PHANTOM_ARM_MS = 3000      # two-click mode: how long the first click stays armed
 PHANTOM_ERRORS = {
     errno.EBUSY: "Phantom power can't be switched on yet (card just started); "
@@ -2195,15 +2223,27 @@ class SpeakerSetup(QWidget):
                 w.setEnabled(ch in used)
             tip = "" if ch in used else f"Not in your {cfg} Speaker Config"
             name.setToolTip(tip)
+            c = card.control(C.speaker_level(ch))
+            if c and (lvl.minimum(), lvl.maximum()) != (c.min, c.max):
+                lvl.blockSignals(True)          # the card's own range: the AE-7 cuts only
+                lvl.setRange(c.min, c.max)
+                lvl.blockSignals(False)
             db = card.get(C.speaker_level(ch), 0) or 0
             self._show(lvl, db)
             lvl_val.setText(db_text(db))
             cm = card.get(C.speaker_distance(ch), 0) or 0
             self._show(dist, cm)
             delay.setText(self._delay_text(cm))
-        self.layout_note.setText(f"Speakers outside your {cfg} Speaker Config are greyed out; "
-                                 "change it on the Speakers/Headphones tab."
-                                 if len(used) < len(C.SPEAKER_CHANNELS) else "")
+        notes = [f"Speakers outside your {cfg} Speaker Config are greyed out; "
+                 "change it on the Speakers/Headphones tab."
+                 if len(used) < len(C.SPEAKER_CHANNELS) else ""]
+        top = max((r[1].maximum() for ch, r in self.rows.items() if card.has(C.speaker_level(ch))),
+                  default=12)
+        if top <= 0:
+            notes.append(C.for_card("The AE-9's speaker levels only cut: 0 dB is the most."))
+        if C.untested(C.BASS_REDIRECT):
+            notes.append(C.for_card("Experimental: speaker setup hasn't been tested on the AE-9 yet."))
+        self.layout_note.setText("\n".join(n for n in notes if n))
         self.layout_note.setVisible(bool(self.layout_note.text()))
 
 
@@ -2741,6 +2781,23 @@ class RecordingPage(Page):
         self.mic_jack = label("", "muted")
         self.mic_jack.setVisible(False)
         self.lay.addWidget(self.mic_jack)
+        # the AE-7's combo jack (driver 0.14): what it takes, mic or line level
+        self.jack_row = QWidget()
+        jr = QHBoxLayout(self.jack_row)
+        jr.setContentsMargins(0, 0, 0, 0)
+        jr.setSpacing(10)
+        jr.addWidget(label("The jack takes"))
+        self.jack_sel = QComboBox()
+        self.jack_sel.setMinimumWidth(150)
+        self.jack_sel.activated.connect(self._pick_jack)
+        jr.addWidget(self.jack_sel)
+        jr.addWidget(info_button(JACK_TIP))
+        jr.addStretch()
+        self.jack_row.setVisible(False)
+        self.lay.addWidget(self.jack_row)
+        self.jack_note = label("", "hint", wrap=True)
+        self.jack_note.setVisible(False)
+        self.lay.addWidget(self.jack_note)
 
         self.lay.addStretch()
 
@@ -2848,6 +2905,33 @@ class RecordingPage(Page):
     def _phantom_blink(self):
         self._blink_on = not self._blink_on
         self._phantom_style(False)
+
+    def _pick_jack(self, i):
+        err = self.card.write(C.INPUT_SELECT, i)
+        if err == errno.EBUSY:
+            self._jack_say("The jack can't switch while something records from the card: "
+                           "stop the recording, then try again.")
+        elif err:
+            self._jack_say(f"Couldn't switch the jack ({os.strerror(err)}).")
+        else:
+            self._jack_say("")
+        self.refresh()
+
+    def _jack_say(self, text):
+        self.jack_note.setText(text)
+        self.jack_note.setVisible(bool(text))
+
+    def _refresh_jack(self):
+        has = self.card.has(C.INPUT_SELECT)
+        self.jack_row.setVisible(has)
+        if not has:
+            self._jack_say("")
+            return
+        items = self.card.items(C.INPUT_SELECT)
+        if [self.jack_sel.itemText(k) for k in range(self.jack_sel.count())] != items:
+            self.jack_sel.clear()
+            self.jack_sel.addItems(items)
+        self.jack_sel.setCurrentIndex(int(self.card.get(C.INPUT_SELECT, 0) or 0))
 
     def _phantom_write(self, on):
         # The state shown follows the head unit's report (the change event), not the write.
@@ -3064,6 +3148,7 @@ class RecordingPage(Page):
             return
         self._refresh_phantom()
         self._refresh_listen()
+        self._refresh_jack()
         self.vc.refresh()
         self.mic_jack.setVisible(self.card.has(C.HU_MIC) or self.card.has(C.CARD_MIC))
         if self.card.has(C.HU_MIC):

@@ -53,6 +53,7 @@ class Card:
                 self.mixer = alsa.Mixer(idx)
             except OSError:
                 self.mixer = None
+        C.use_mixer(self.mixer)
 
     @property
     def present(self):
@@ -100,6 +101,8 @@ class Card:
     def close(self):
         if self.mixer:
             self.mixer.close()
+            if C._LIVE is self.mixer:
+                C.use_mixer(None)
             self.mixer = None
 
 

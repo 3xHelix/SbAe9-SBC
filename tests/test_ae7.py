@@ -120,15 +120,14 @@ class HiddenTest(AE7Case):
         enc = next(e for e in window.NAV if e and e[0] == "Encoder")
         self.assertFalse(window.page_offered(enc))
 
-    def test_no_speaker_setup(self):
+    def test_speaker_setup_needs_driver_0_14(self):
         pg = self.page(pages.PlaybackPage)
         self.assertTrue(pg.setup.box.isHidden())
-        self.assertIn("AE-7 has no speaker setup", pg.setup.missing.text())
-        self.assertNotIn("newer", pg.setup.missing.text())
+        self.assertIn("needs a newer SbAe9-Drv", pg.setup.missing.text())
 
-    def test_no_head_unit_or_optical(self):
+    def test_no_head_unit(self):
         self.assertFalse(C.has_head_unit())
-        self.assertIsNone(C.optical_out_max())
+        self.assertEqual(C.optical_out_max(), 192000)       # driver 0.14
 
     def test_no_louder_warning(self):
         S.PARAMS["version"] = "0.13.0"
@@ -183,8 +182,10 @@ class HiddenTest(AE7Case):
 
 
 class RatesTest(AE7Case):
-    """Kit 11: DSP mode 48 kHz only (stereo and 5.1); Direct Mode stereo at
-    44.1-384 kHz, no 176.4; mic 44.1 / 48 / 96; What U Hear 44.1 / 48."""
+    """Driver 0.13.x (no Multipurpose Input Select): DSP mode 48 kHz only
+    (stereo and 5.1); Direct Mode stereo at 44.1-384 kHz, no 176.4; mic
+    44.1 / 48 / 96; What U Hear 44.1 / 48."""
+    DSP = [48000]
 
     def test_offered(self):
         self.assertEqual(pipewire.offered_rates(), [44100, 48000, 88200, 96000, 192000, 384000])
@@ -192,14 +193,14 @@ class RatesTest(AE7Case):
         self.assertFalse(C.plays_176k4())
 
     def test_dsp_mode(self):
-        self.assertEqual(self.ctx.rate_set(), [48000])
-        self.assertFalse(C.dsp_96k())
-        self.assertEqual(C.surround_max(), 48000)
-        self.assertEqual(pipewire.playable_now(False, True), [48000])
+        self.assertEqual(self.ctx.rate_set(), self.DSP)
+        self.assertEqual(C.dsp_96k(), 96000 in self.DSP)
+        self.assertEqual(C.surround_max(), max(self.DSP))
+        self.assertEqual(pipewire.playable_now(False, True), self.DSP)
 
     def test_direct_mode(self):
         self.assertEqual(pipewire.playable_now(True, False), [44100, 48000, 88200, 96000, 192000, 384000])
-        self.assertEqual(pipewire.playable_now(True, True), [48000])     # 5.1: DSP mode only
+        self.assertEqual(pipewire.playable_now(True, True), self.DSP)     # 5.1: DSP mode only
 
     def test_inputs(self):
         self.assertEqual(pages.input_rates(), (44100, 48000))
@@ -209,12 +210,24 @@ class RatesTest(AE7Case):
     def test_ctl(self):
         code, st = self.ctl("status")
         self.assertEqual(st["rates"], [44100, 48000, 88200, 96000, 192000, 384000])
-        self.assertEqual(st["playable"], [48000])
+        self.assertEqual(st["playable"], self.DSP)
 
     def test_ae9_unchanged(self):
         S.sound_cards(kt.AE9_CARD)
         self.assertIsNone(C.board_rates("direct_rates"))
         self.assertEqual(pipewire.offered_rates(), pipewire.RATES)
+
+
+class Rates014Test(RatesTest):
+    """Driver 0.14 (and kit 12+): the Multipurpose Input Select marks DSP
+    mode at 44.1-96 kHz."""
+    DSP = [44100, 48000, 88200, 96000]
+
+    def setUp(self):
+        super().setUp()
+        self.mixer.add_enum(C.INPUT_SELECT, ["Microphone", "Line-In"])
+        self.ctx.card.changed.emit(C.INPUT_SELECT)
+        S.process()
 
 
 class DirectRatesTest(AE7Case):

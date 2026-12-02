@@ -37,6 +37,8 @@ HU_PHANTOM = "Head Unit Phantom Power"         # 48 V on the XLR/TRS jack; writa
 HP_GAIN = "Headphone Gain"                       # Low / Normal / High (Windows' "Headphone Load")
 CARD_PHONES = "Card Headphone Headset-out Plugged"   # read-only: the card's headphone jack
 CARD_MIC = "Card Line-in Mic-in Plugged"             # read-only: the card's line-in / mic-in jack
+INPUT_SELECT = "Multipurpose Input Select"    # the AE-7 (driver 0.14): Microphone / Line-In;
+                                              # EBUSY while recording
 # Older names of renamed controls: released drivers' (kept for good) and some
 # test builds' (until every build in use has the new ones).
 ALIASES = {
@@ -410,6 +412,7 @@ class AE9(QObject):
         except OSError:
             self._retry.start()
             return
+        use_mixer(self.mixer)
         if not self._card_answering():
             # already stopped (e.g. "Try again" too early): let go at once
             self._close()
@@ -432,6 +435,8 @@ class AE9(QObject):
             self._notifier = None
         if self.mixer:
             self.mixer.close()
+            if _LIVE is self.mixer:
+                use_mixer(None)
         self.mixer = None
 
     def _lost(self):
@@ -905,7 +910,7 @@ def hp_gain_labels(items):
 
 # Controls a card has that nobody has tried on it yet: shown, marked untested.
 # (The AE-7's headphone profiles were, until one was tested on a real card.)
-UNTESTED = {}
+UNTESTED = {"ae7": (BASS_REDIRECT, OPTICAL_OUT)}     # driver 0.14: speaker setup, optical out
 
 
 # Switches a card keeps on: an off write snaps back (the driver's choice). The
@@ -938,6 +943,22 @@ def volume_tip(db=None):
     """The volume slider's tooltip."""
     head = "Volume" if db is None else f"Volume {db:.1f} dB"
     return head + (" (same as the head unit knob)" if has_head_unit() else "")
+
+
+# Rates at which a card holds optical silent while Direct Mode plays: the
+# AE-7's S/PDIF transmitter feeds its DAC then (driver 0.14). Not the AE-9.
+OPTICAL_SILENT_DIRECT = {"ae7": (44100, 88200)}
+
+
+def optical_silent_direct(rate):
+    """Optical is silent on this card while Direct Mode plays at `rate`."""
+    return bool(rate) and rate in OPTICAL_SILENT_DIRECT.get(model().key, ())
+
+
+def has_encoder():
+    """The card has the optical encoder (Dolby / DTS on the PC): the AE-9.
+    The AE-7 has PCM 4 from driver 0.14, but no encoder."""
+    return bool(feature("encoder", True))
 
 
 def optical_out_max():
@@ -1023,11 +1044,31 @@ def driver_at_least(*want):
     return ae9.driver_at_least(*want, version=module_version() or "")
 
 
+# The open mixer (the app's or a ctl command's), for the few module-level
+# checks that go by a control; None while no card is open.
+_LIVE = None
+
+
+def use_mixer(mixer):
+    global _LIVE
+    _LIVE = mixer
+
+
+# The AE-7's DSP mode at 44.1-96 kHz came in the same driver change as its
+# Multipurpose Input Select (driver kit 12, 0.14): without that control
+# (0.13.0 / 0.13.1) DSP mode plays 48 kHz only. The version can't tell:
+# 0.14's test builds still say 0.13.1.
+AE7_DSP_OLD = (48000,)
+
+
 def board_rates(kind):
     """The managed card's own rate list (the AE-7: "direct_rates",
     "dsp_rates", "mic_rates", "whu_rates"), or None: the AE-9, whose rates
     follow the driver's version and options (the functions below)."""
     r = feature(kind)
+    if (r and kind == "dsp_rates" and model().key == "ae7"
+            and _LIVE is not None and not _LIVE.has(INPUT_SELECT)):
+        return AE7_DSP_OLD
     return tuple(r) if r else None
 
 
