@@ -276,9 +276,7 @@ pipewire.wireplumber_version = lambda: TOOLS["wp"]
 C.HP_DIRS = (os.path.join(_TMP, "firmware"),)   # headphone curves; tests add them
 C.module_param = lambda name: PARAMS.get(name)
 # the driver's "Card Model" per ALSA card number (0.13.0+); empty: an older driver
-CARD_MODELS = {}
-REAL_READ_CARD_MODEL = C.read_card_model
-C.read_card_model = lambda index: CARD_MODELS.get(index)
+CARD_MODELS = kit_testing.fake_card_models()
 # PCI devices (an AE-7 the driver doesn't run): a temp tree, never the machine's
 C.module_version = lambda: PARAMS.get("version")
 DSP_PATH = {"ready": True}      # the kernel log: a playback ran in DSP mode since boot

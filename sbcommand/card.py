@@ -745,53 +745,13 @@ _found = []        # [cards] once looked (find_cards()), until redetect()
 _pick = [None]     # the picked card's ALSA id; None: the first
 
 
-CARD_MODEL = "Card Model"    # driver 0.13.0+: iface CARD, one item, "Sound Blaster AE-9" / "... AE-7"
-
-
-def read_card_model(index):
-    """The driver's "Card Model" of ALSA card `index` (its one item), or None
-    (drivers before 0.13.0, or the card can't be opened)."""
-    try:
-        m = alsa.Mixer(index)
-    except OSError:
-        return None
-    try:
-        c = m.controls.get(CARD_MODEL)
-        return c.items[0] if c and c.items else None
-    finally:
-        m.close()
-
-
 def cards():
     """Every card on our driver (sbae9kit Cards, by ALSA card number). The
-    driver's "Card Model" names each card when it has one (0.13.0+); the
-    ALSA id, names and PCI subsystem are the fallback."""
+    driver's "Card Model" names each card when it has one (0.13.0+, read by
+    the kit); the ALSA id, names and PCI subsystem are the fallback."""
     if not _found:
-        models = {i: read_card_model(i) for i in _our_card_numbers()}
-        _found.append(ae9.find_cards(card_model={k: v for k, v in models.items() if v}))
+        _found.append(ae9.detect_cards())
     return _found[0]
-
-
-def _our_card_numbers():
-    """The ALSA card numbers bound to our driver, recognised or not (a card
-    only its "Card Model" names: a renamed id, a new subsystem id)."""
-    sys_sound = os.path.join(ae9.boards.ROOT, "sys", "class", "sound")
-    try:
-        entries = os.listdir(sys_sound)
-    except OSError:
-        return []
-    out = []
-    for e in entries:
-        m = re.fullmatch(r"card(\d+)", e)
-        if not m:
-            continue
-        try:
-            drv = os.readlink(os.path.join(sys_sound, e, "device", "driver"))
-        except OSError:
-            continue
-        if os.path.basename(drv).replace("-", "_") == ae9.boards.DRIVER:
-            out.append(int(m.group(1)))
-    return sorted(out)
 
 
 # An AE-7 our driver doesn't run (0.13.0: experimental, opt-in): the kit's

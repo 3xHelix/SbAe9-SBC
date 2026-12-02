@@ -363,20 +363,6 @@ class CardModelTest(S.AppTestCase):
     def test_without_it_as_before(self):
         self.assertEqual(C.cards()[0].source, "card_id")
 
-    def test_read(self):
-        m = S.FakeMixer()
-        m.add_enum(C.CARD_MODEL, ["Sound Blaster AE-7"])
-        with mock.patch.object(C.alsa, "Mixer", lambda idx: m):
-            self.assertEqual(S.REAL_READ_CARD_MODEL(2), "Sound Blaster AE-7")
-        m2 = S.FakeMixer()
-        with mock.patch.object(C.alsa, "Mixer", lambda idx: m2):
-            self.assertIsNone(S.REAL_READ_CARD_MODEL(2))
-
-        def gone(idx):
-            raise OSError(19, "no card")
-        with mock.patch.object(C.alsa, "Mixer", gone):
-            self.assertIsNone(S.REAL_READ_CARD_MODEL(2))
-
 
 def fake_pci(name, ids, driver=None):
     devices = os.path.join(C.ae9.boards.ROOT, "sys", "bus", "pci", "devices")
