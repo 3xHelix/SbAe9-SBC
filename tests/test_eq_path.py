@@ -76,8 +76,20 @@ class EqPathTest(S.AppTestCase):
         self.assertTrue(self.ctx.card.eq_path)
 
 
+class AE7Eq014Test(EqPathTest):
+    """The AE-7 on driver 0.14.0: the EQ is heard with SBX off, as on the AE-9."""
+
+    def setup_card(self):
+        S.sound_cards(kt.AE7_CARD)
+        S.use_controls("ae7_controls.json")
+
+    def test_direct_mode(self):
+        self.mixer.add_bool(C.DIRECT, False)
+        super().test_direct_mode()
+
+
 class AE7EqPathTest(EqPathTest):
-    """The AE-7 marks the EQ inactive with SBX off on every driver."""
+    """The AE-7 before driver 0.14.0 marks the EQ inactive with SBX off."""
 
     def setup_card(self):
         S.sound_cards(kt.AE7_CARD)

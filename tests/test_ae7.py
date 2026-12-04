@@ -127,7 +127,7 @@ class HiddenTest(AE7Case):
 
     def test_no_head_unit(self):
         self.assertFalse(C.has_head_unit())
-        self.assertEqual(C.optical_out_max(), 192000)       # driver 0.14
+        self.assertEqual(C.optical_out_max(), 96000)        # driver 0.14.0: 44.1-96 kHz
 
     def test_no_louder_warning(self):
         S.PARAMS["version"] = "0.13.0"

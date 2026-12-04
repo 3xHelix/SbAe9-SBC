@@ -143,7 +143,7 @@ class ProfileTest(S.AppTestCase):
         self.assertNotIn("head unit", window.output_tip())
         self.assertEqual(pages.hp_where(), "Headphone jack")
         self.assertNotIn("head unit", pages.headphones_tip())
-        self.assertEqual(C.optical_out_max(), 192000)   # driver 0.14: optical out
+        self.assertEqual(C.optical_out_max(), 96000)    # driver 0.14.0: optical out, 44.1-96 kHz
         self.assertEqual(pages.mic_name(None), "AE-7 Mic In")
         self.assertEqual(pages.output_name(None), "Sound Blaster AE-7")
 

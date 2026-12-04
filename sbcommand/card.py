@@ -870,7 +870,8 @@ def hp_gain_labels(items):
 
 # Controls a card has that nobody has tried on it yet: shown, marked untested.
 # (The AE-7's headphone profiles were, until one was tested on a real card.)
-UNTESTED = {"ae7": (BASS_REDIRECT, OPTICAL_OUT)}     # driver 0.14: speaker setup, optical out
+# driver 0.14: speaker setup, optical out, and Line-In on the Input Select
+UNTESTED = {"ae7": (BASS_REDIRECT, OPTICAL_OUT, INPUT_SELECT)}
 
 
 # Switches a card keeps on: an off write snaps back (the driver's choice). The

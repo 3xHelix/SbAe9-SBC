@@ -11,7 +11,7 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1).
+[SbAe9-Drv v0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0).
 It also runs the **Sound Blaster AE-7** with the driver's experimental AE-7
 support (see [below](#sound-blaster-ae-7-experimental)).
 
@@ -52,19 +52,24 @@ an ASMedia bridge while the support is off). Once
 it's on, the app manages it like the AE-9 and leaves out what the AE-7
 doesn't have:
 
-- **There:** SBX, the EQ, Scout Mode, Direct Mode (stereo, 44.1 to 384 kHz),
-  DSP mode (48 kHz, stereo and 5.1), Headphone Gain (Low / Normal / High
+- **There:** SBX, the EQ (with SBX off too, from driver 0.14.0), Scout Mode,
+  Direct Mode (stereo, 44.1 to 384 kHz), DSP mode (stereo and 5.1; 44.1 to
+  96 kHz from driver 0.14.0, 48 kHz before), Headphone Gain (Low / Normal / High
   load), the DAC filter (three filters), headphone and mic plug indicators,
   Virtual 7.1 (it stays on: for headphones without it, turn SBX Surround off
   or use Direct Mode, as in Creative's software), headphone profiles
   (making your own on a PC with only an AE-7 needs driver 0.13.1), the mic
-  and What U Hear, CrystalVoice.
-- **Not there:** the head unit, optical in and out (so no Encoder page),
-  native DSD, Speaker Setup (bass redirect, levels, distances), 176.4 kHz,
-  a 24-bit playback choice (the AE-7 plays 32-bit), the mic monitor.
+  and What U Hear, CrystalVoice. From driver 0.14.0: Speaker Setup (bass
+  redirect, crossover, and levels that only cut, -12 to 0 dB), optical out
+  as its own output (44.1 to 96 kHz; silent while Direct Mode plays 44.1 or
+  88.2 kHz), and the Microphone / Line-In choice for the combo jack.
+- **Not there:** the head unit, optical in, the optical mirror (driver
+  0.14.0), the encoder (so no Encoder page), native DSD, 176.4 kHz, a 24-bit
+  playback choice (the AE-7 plays 32-bit), the mic monitor.
 - **Not tested yet:** in 5.1, the Rear jack and the center channel (the
   front pair has been heard, and the subwoofer channel on the C/Sub jack
-  felt).
+  felt); Speaker Setup and optical out; Line-In, which recorded near-silence
+  in the one test with a real source. The app marks these.
 
 The AE-7's controls and rates follow the driver's experimental support and
 may change in later driver releases. Thanks to
@@ -264,6 +269,7 @@ For everything, use the latest
 | Native DSD64 for players that open the card directly (on by default from [0.12.15](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.12.15)) | [0.12.14](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.12.14) |
 | The Sound Blaster AE-7 (experimental), the card's model read from the driver | [0.13.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.0) |
 | Custom headphone profiles on a PC with only an AE-7 | [0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1) |
+| The EQ with SBX off; on the AE-7, Speaker Setup, optical out, DSP mode at 44.1-96 kHz, Microphone / Line-In | [0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0) |
 
 </details>
 

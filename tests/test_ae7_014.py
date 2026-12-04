@@ -113,8 +113,7 @@ class AE9OpticalTest(AE9Case):
 class AE7OpticalTest(AE7Case):
     def setUp(self):
         super().setUp()
-        self.mixer.add_bool(C.OPTICAL_OUT, True)
-        self.mixer.add_bool(C.OPTICAL_MIRROR, False)
+        self.mixer.add_bool(C.OPTICAL_OUT, True)    # 0.14.0: no Mirror Switch on the AE-7
         if C.DIRECT in self.mixer.controls:
             self.mixer.external(C.DIRECT, True)
         else:
@@ -126,6 +125,40 @@ class AE7OpticalTest(AE7Case):
         self.assertFalse(pg.optical_untested.isHidden())
         self.assertIn("hasn't been tested on the AE-7", pg.optical_untested.text())
         self.assertIn("44.1 or 88.2 kHz", pages.optical_tip())
+        self.assertIn("doesn't copy the main output", pages.optical_tip())
+
+    def test_no_mirror_without_the_switch(self):
+        self.mixer.external(C.DIRECT, False)
+        S.PW.add_optical_out()
+        pg = self.playback(2)
+        self.assertFalse(pg._mirroring())
+        keys = [pg.plays.itemData(k) for k in range(pg.plays.count())]
+        self.assertNotIn("mirror", keys)
+        self.assertEqual(pg.plays.itemText(0), "Its own output")
+        self.assertIn("only what apps send to AE-7 Optical Out", pg.plays_note.text())
+        self.assertEqual(pg.optical_lbl.text(), "On — waiting for AE-7 Optical Out")
+        self.assertIn("no mirror", pg.optical_note.text())
+        self.assertNotIn("switch mirroring on", pg.optical_note.text())
+
+    def test_mirror_switch_when_the_driver_has_it(self):
+        self.mixer.external(C.DIRECT, False)
+        S.PW.add_optical_out()
+        self.mixer.add_bool(C.OPTICAL_MIRROR, True)        # 0.14.1
+        pg = self.playback(2)
+        self.assertTrue(pg._mirroring())
+        self.assertIn("mirror", [pg.plays.itemData(k) for k in range(pg.plays.count())])
+
+    def test_direct_silence_shown(self):
+        S.PW.stream = (44100, 2)
+        pg = self.playback(2)
+        self.assertEqual(pg.optical_lbl.text(), "On — silent right now")
+        self.assertIn("Direct Mode plays 44.1 kHz", pg.optical_note.text())
+        S.PW.stream = (96000, 2)
+        pg.refresh()
+        self.assertNotEqual(pg.optical_lbl.text(), "On — silent right now")
+
+    def test_top_rate_from_the_kit(self):
+        self.assertIn(f"44.1–{C.optical_out_max() / 1000:g} kHz", pages.optical_tip())
 
     def test_silent_in_direct_mode_at_44k1_and_88k2(self):
         pg = self.playback(2)
@@ -179,13 +212,15 @@ class AE7JackTest(AE9JackTest, AE7Case):
         self.assertFalse(pg.jack_row.isHidden())
         self.assertEqual([pg.jack_sel.itemText(k) for k in range(pg.jack_sel.count())], JACK_ITEMS)
         self.assertEqual(pg.jack_sel.currentIndex(), 0)
+        self.assertTrue(pg.jack_note.isHidden())
         pg._pick_jack(1)
         self.assertEqual(self.mixer.values[C.INPUT_SELECT], 1)
-        self.assertTrue(pg.jack_note.isHidden())
+        self.assertIn("Experimental: Line-In", pg.jack_note.text())     # 0.14.0: near-silence
         self.mixer.external(C.INPUT_SELECT, 0)
         S.process(20)
         pg.refresh()
         self.assertEqual(pg.jack_sel.currentIndex(), 0)
+        self.assertTrue(pg.jack_note.isHidden())
 
     def test_busy_while_recording(self):
         pg = self.recording()

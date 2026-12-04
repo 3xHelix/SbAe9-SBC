@@ -383,8 +383,8 @@ class EqPage(Page):
             "A 10-band graphic EQ on the AE-9's DSP, with Creative's 20 presets.\n\n"
             "Drag a point (or scroll over it) to change a band by 1 dB. Pre-gain, on the left, "
             "lowers the level going into the EQ so boosts don't clip.\n\n"
-            "Save your own curves with +. The EQ is heard when Direct Mode is off and SBX is on"
-            + (" (from driver 0.14, with SBX off too)." if C.is_ae9() else ".")))])
+            "Save your own curves with +. The EQ is heard when Direct Mode is off and SBX is on "
+            "(from driver 0.14, with SBX off too)."))])
 
         row = QHBoxLayout()
         row.setSpacing(10)
@@ -769,7 +769,9 @@ class PlaybackPage(Page):
         self.plays.setMinimumWidth(340)
         self.plays.activated.connect(self._pick_plays)
         mr.addWidget(self.plays)
-        mr.addWidget(info_button(OPTICAL_PLAYS_TIP))
+        mr.addWidget(info_button(lambda: OPTICAL_PLAYS_TIP if C.is_ae9() else OPTICAL_PLAYS_TIP + (
+            "\n\nThe AE-7 has no mirror with driver 0.14.0, and no encoder yet: those two "
+            "aren't offered on it.")))
         mr.addStretch()
         sb.addWidget(self.plays_row)
         self.plays_note = label("", "hint", wrap=True)
@@ -1284,13 +1286,13 @@ class PlaybackPage(Page):
             why.append("32-bit")
         live = pipewire.card_stream()
         rate = live[0] if live else pipewire.current_force_rate()
-        if rate and rate > 192000:
+        if rate and rate > (C.optical_out_max() or 192000):
             why.append(f"{rate / 1000:g} kHz")
         if layout == "surround" or (live and live[1] > 2):
             why.append("5.1 stream")
         if not live and pipewire.card_dsd():
             why.append("native DSD")      # RCA out and headphones only
-        if C.direct_on(self.card) and C.optical_silent_direct(rate):
+        if self._direct_silence():
             why.append(f"Direct Mode at {rate / 1000:g} kHz")
         return why
 
@@ -1374,7 +1376,7 @@ class PlaybackPage(Page):
         if C.has_encoder():
             keys.append("enc")
         texts = [self.PLAYS[k].format(encoder.ENCODERS[enc][0]) for k in keys]
-        if not has_mirror:
+        if not has_mirror and self._mirroring():
             texts[0] = "Its own output (mirrors the main output while idle)"
         if [self.plays.itemText(k) for k in range(self.plays.count())] != texts:
             self.plays.clear()
@@ -1382,7 +1384,8 @@ class PlaybackPage(Page):
                 self.plays.addItem(t, k)
         self.plays.setCurrentIndex(max(0, self.plays.findData(cur)))
         if cur == "own":
-            note = C.for_card("Optical plays only what apps send to AE-9 Optical Out." if has_mirror else
+            note = C.for_card("Optical plays only what apps send to AE-9 Optical Out."
+                              if has_mirror or not self._mirroring() else
                               "Optical plays what apps send to AE-9 Optical Out, and copies the main "
                               "output while nothing does (driver 0.12.1 makes that a choice).")
         elif cur == "mirror":
@@ -1421,11 +1424,27 @@ class PlaybackPage(Page):
             self.plays_note.setText(msg)
 
     def _mirroring(self):
-        """Optical copies the main output while nothing plays to it: always
-        before driver 0.12.1, then only with its Mirror switch on."""
+        """Optical copies the main output while nothing plays to it: on the
+        AE-9 always before driver 0.12.1, then only with its Mirror switch on.
+        No switch on another card (the AE-7 on 0.14.0): no mirror at all."""
         if self.card.has(C.OPTICAL_MIRROR):
             return bool(self.card.get(C.OPTICAL_MIRROR))
-        return True
+        return C.is_ae9()
+
+    def _mirror_off(self):
+        """Why optical doesn't copy the main output, for "(...)" in a sentence."""
+        if self.card.has(C.OPTICAL_MIRROR) or C.is_ae9():
+            return "mirroring is off"
+        return C.for_card("the AE-9 has no mirror with this driver")
+
+    def _direct_silence(self):
+        """The main output's rate while this card holds optical silent for it
+        (the AE-7 in Direct Mode at 44.1 / 88.2 kHz), or None."""
+        if not C.direct_on(self.card):
+            return None
+        live = pipewire.card_stream()
+        rate = live[0] if live else pipewire.current_force_rate()
+        return rate if C.optical_silent_direct(rate) else None
 
     def _direct_toggled(self, on):
         if not set_direct_checked(self, self.ctx, on):
@@ -1456,7 +1475,7 @@ class PlaybackPage(Page):
         elif not self._mirroring():
             self.optical_quality.setText("Nothing playing")
             self.optical_quality_note.setText(C.for_card(
-                "Optical plays only what apps send to AE-9 Optical Out (mirroring is off): "
+                f"Optical plays only what apps send to AE-9 Optical Out ({self._mirror_off()}): "
                 f"44.1–{optical_top_khz()} kHz, 16 or 24-bit stereo, bit for bit, without the DSP. Set the "
                 "level on your receiver."))
         else:
@@ -1472,18 +1491,29 @@ class PlaybackPage(Page):
                 "volume knob doesn't change it: set the level on your receiver.")
         on = bool(self.card.get(C.OPTICAL_OUT))
         self.optical.setCheckedSilently(on)
+        held = self._direct_silence() if on else None
+        if held:
+            self.optical_lbl.setText("On — silent right now")
+            self.optical_note.setText(C.for_card(
+                f"Silent while Direct Mode plays {held / 1000:g} kHz: the AE-9's optical "
+                "transmitter feeds its DAC then. Other rates, or Direct Mode off, bring it back."))
+            self.optical_note.setStyleSheet(f"color:{T.DANGER};")
+            return
         if on and sep:
             self.optical_lbl.setText("On — playing its own stream")
             self.optical_note.setText(
                 C.for_card("An app plays to AE-9 Optical Out. When it stops, optical ")
                 + ("goes back to mirroring the main output." if self._mirroring()
-                   else "goes quiet (mirroring is off)."))
+                   else f"goes quiet ({self._mirror_off()})."))
             self.optical_note.setStyleSheet("")
             return
         if on and not self._mirroring():
             self.optical_lbl.setText(C.for_card("On — waiting for AE-9 Optical Out"))
-            self.optical_note.setText(C.for_card("Plays only what apps send to AE-9 Optical Out. To hear the "
-                                                 "main output here too, switch mirroring on below."))
+            self.optical_note.setText(C.for_card(
+                "Plays only what apps send to AE-9 Optical Out. To hear the main output here too, "
+                "switch mirroring on below." if self.card.has(C.OPTICAL_MIRROR) else
+                "Plays only what apps send to AE-9 Optical Out: this driver has no mirror of the "
+                "main output on the AE-9."))
             self.optical_note.setStyleSheet("")
             return
         why = self.optical_silent_because(layout) if on else []
@@ -1532,12 +1562,17 @@ OPTICAL_TIP = ("Optical (S/PDIF) out plays what the main output plays, so you ca
 
 
 def optical_tip():
-    """OPTICAL_TIP, worded for the card; the AE-7 adds what's its own."""
+    """OPTICAL_TIP on the AE-9; the AE-7's own (driver 0.14.0: no mirror)."""
     if C.is_ae9():
         return OPTICAL_TIP
-    return C.for_card(OPTICAL_TIP) + C.for_card(
-        "\n\nOn the AE-7, optical is silent while Direct Mode plays 44.1 or 88.2 kHz "
-        "(the card's optical transmitter feeds its DAC then).")
+    return C.for_card(
+        "Optical (S/PDIF) out is an output of its own, \"AE-9 Optical Out\": apps that play "
+        f"there get the jack, 44.1–{optical_top_khz()} kHz, 16 or 24-bit stereo, bit for bit, "
+        "without the DSP. Set the level on your receiver.\n\n"
+        "With driver 0.14.0 it doesn't copy the main output: optical is quiet unless an app "
+        "plays to it (or \"Main output with effects\" is picked below).\n\n"
+        "It's silent while Direct Mode plays 44.1 or 88.2 kHz: the card's optical "
+        "transmitter feeds its DAC then.")
 
 
 SURROUND_CFGS = ("4.0", "4.1", "5.1")
@@ -2931,7 +2966,14 @@ class RecordingPage(Page):
         if [self.jack_sel.itemText(k) for k in range(self.jack_sel.count())] != items:
             self.jack_sel.clear()
             self.jack_sel.addItems(items)
-        self.jack_sel.setCurrentIndex(int(self.card.get(C.INPUT_SELECT, 0) or 0))
+        k = int(self.card.get(C.INPUT_SELECT, 0) or 0)
+        self.jack_sel.setCurrentIndex(k)
+        line = k < len(items) and items[k].lower().startswith("line")
+        if line and C.untested(C.INPUT_SELECT) and not self.jack_note.text().startswith(("The jack", "Couldn't")):
+            self._jack_say(C.for_card("Experimental: Line-In isn't confirmed on the AE-9 yet. In "
+                                      "the one test with a real source it recorded near-silence."))
+        elif not line and self.jack_note.text().startswith("Experimental"):
+            self._jack_say("")
 
     def _phantom_write(self, on):
         # The state shown follows the head unit's report (the change event), not the write.
