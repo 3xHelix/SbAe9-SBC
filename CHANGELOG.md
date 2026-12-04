@@ -3,9 +3,11 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.25.0 (2026-12-04)
 
-Ready for driver 0.14.0: the EQ works with SBX off (AE-9 and AE-7), and the
+Pairs with
+[SbAe9-Drv v0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0).
+For driver 0.14.0: the EQ works with SBX off (AE-9 and AE-7), and the
 AE-7 gets speaker setup, optical out, more DSP-mode rates and its
 Microphone / Line-In choice. Older drivers work as before.
 
