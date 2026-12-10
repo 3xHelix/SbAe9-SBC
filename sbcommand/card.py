@@ -510,7 +510,11 @@ class AE9(QObject):
                 self._lost()
                 return
             if mask & alsa.EVENT_MASK_ADD:
-                self.mixer.rescan()
+                try:
+                    self.mixer.rescan()
+                except OSError:         # the card went away while listing (kit 0.4.3 raises)
+                    self._lost()
+                    return
             c = self.mixer.by_numid.get(numid)
             if not c:
                 continue

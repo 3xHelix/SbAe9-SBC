@@ -3,6 +3,16 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## 0.26.1 (2026-12-09)
+
+- Kit 0.4.3: the ALSA mixer frees its memory when it closes, and also when
+  opening the card fails partway (then the card's handle is closed too).
+  Found and reported by [s3boun3t](https://github.com/s3boun3t). A small
+  leak each time the app opened the card's controls; nothing you'd notice in
+  use.
+- A control added while the card goes away no longer leaves an error behind:
+  the app treats the card as gone, as for any other read that fails.
+
 ## 0.26.0 (2026-12-09)
 
 Pairs with
