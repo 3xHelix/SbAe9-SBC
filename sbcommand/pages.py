@@ -770,6 +770,10 @@ class PlaybackPage(Page):
         self.plays.activated.connect(self._pick_plays)
         mr.addWidget(self.plays)
         mr.addWidget(info_button(lambda: OPTICAL_PLAYS_TIP if C.is_ae9() else OPTICAL_PLAYS_TIP + (
+            C.for_card("\n\nOn the AE-9 the mirror is different (driver 0.14.1): it plays the card's "
+                       "mix after SBX and the EQ, as Creative's \"Play stereo mix to digital "
+                       "output\" does. Experimental. The AE-9 has no encoder.")
+            if C.mirror_mix() and C.live_has(C.OPTICAL_MIRROR) else
             "\n\nThe AE-7 has no mirror with driver 0.14.0, and no encoder yet: those two "
             "aren't offered on it.")))
         mr.addStretch()
@@ -1280,8 +1284,11 @@ class PlaybackPage(Page):
 
     def optical_silent_because(self, layout):
         """Why optical out is silent right now, though switched on: the
-        driver feeds it only from a stereo, 24-bit stream at up to 192 kHz."""
+        driver feeds it only from a stereo, 24-bit stream at up to 192 kHz.
+        Not for a mirror of the card's mix (the AE-7): untested, so no claims."""
         why = []
+        if C.mirror_mix() and self._mirroring():
+            return why
         if self.card.has(C.BIT_DEPTH) and (self.card.get_item(C.BIT_DEPTH) or "").startswith("32"):
             why.append("32-bit")
         live = pipewire.card_stream()
@@ -1376,6 +1383,8 @@ class PlaybackPage(Page):
         if C.has_encoder():
             keys.append("enc")
         texts = [self.PLAYS[k].format(encoder.ENCODERS[enc][0]) for k in keys]
+        if C.mirror_mix() and "mirror" in keys:
+            texts[keys.index("mirror")] = "Mirror of the card's mix (with SBX / EQ)"
         if not has_mirror and self._mirroring():
             texts[0] = "Its own output (mirrors the main output while idle)"
         if [self.plays.itemText(k) for k in range(self.plays.count())] != texts:
@@ -1388,6 +1397,9 @@ class PlaybackPage(Page):
                               if has_mirror or not self._mirroring() else
                               "Optical plays what apps send to AE-9 Optical Out, and copies the main "
                               "output while nothing does (driver 0.12.1 makes that a choice).")
+        elif cur == "mirror" and C.mirror_mix():
+            note = C.for_card("While nothing plays to AE-9 Optical Out, optical plays the card's mix "
+                              "after SBX and the EQ. " + MIRROR_MIX_NOTE)
         elif cur == "mirror":
             note = C.for_card("While nothing plays to AE-9 Optical Out, optical copies the main output "
                               "as sent: before SBX and EQ, bit for bit.")
@@ -1442,6 +1454,8 @@ class PlaybackPage(Page):
         (the AE-7 in Direct Mode at 44.1 / 88.2 kHz), or None."""
         if not C.direct_on(self.card):
             return None
+        if C.mirror_mix() and self._mirroring() and not pipewire.optical_out_stream():
+            return None         # the mirror isn't silenced (only AE-7 Optical Out is)
         live = pipewire.card_stream()
         rate = live[0] if live else pipewire.current_force_rate()
         return rate if C.optical_silent_direct(rate) else None
@@ -1458,6 +1472,8 @@ class PlaybackPage(Page):
         self.optical_untested.setVisible(untested)
         if untested:
             self.optical_untested.setText(C.for_card(
+                "Experimental: optical out and its mirror were tested on one AE-9, at 44.1 and "
+                "48 kHz." if self.card.has(C.OPTICAL_MIRROR) else
                 "Experimental: optical out hasn't been tested on the AE-9 yet."))
         if not has:
             return
@@ -1478,6 +1494,11 @@ class PlaybackPage(Page):
                 f"Optical plays only what apps send to AE-9 Optical Out ({self._mirror_off()}): "
                 f"44.1–{optical_top_khz()} kHz, 16 or 24-bit stereo, bit for bit, without the DSP. Set the "
                 "level on your receiver."))
+        elif C.mirror_mix():
+            self.optical_quality.setText("The card's mix")
+            self.optical_quality_note.setText(
+                "Optical plays the card's mix after SBX and the EQ, while nothing plays to "
+                + C.for_card("AE-9 Optical Out. ") + MIRROR_MIX_NOTE)
         else:
             if live:
                 ch = {1: "mono", 2: "stereo", 6: "5.1"}.get(live[1], f"{live[1]} ch")
@@ -1522,6 +1543,10 @@ class PlaybackPage(Page):
             self.optical_note.setText(f"Silent with {', '.join(why)}: optical plays stereo, "
                                       f"24-bit, up to {optical_top_khz()} kHz.")
             self.optical_note.setStyleSheet(f"color:{T.DANGER};")
+        elif on and C.mirror_mix():
+            self.optical_lbl.setText("On — the card's mix")
+            self.optical_note.setText("Plays the card's mix, with SBX and the EQ. " + MIRROR_MIX_NOTE)
+            self.optical_note.setStyleSheet("")
         else:
             self.optical_lbl.setText("On — same as the main output" if on else "Off")
             self.optical_note.setText(f"Plays stereo, 24-bit, up to {optical_top_khz()} kHz. No SBX or EQ; "
@@ -1561,6 +1586,10 @@ OPTICAL_TIP = ("Optical (S/PDIF) out plays what the main output plays, so you ca
 
 
 
+MIRROR_MIX_NOTE = ("Experimental: tested at 44.1 and 48 kHz. After a suspend, if optical "
+                   "stays silent, switch the mirror off and on.")
+
+
 def optical_tip():
     """OPTICAL_TIP on the AE-9; the AE-7's own (driver 0.14.0: no mirror)."""
     if C.is_ae9():
@@ -1569,10 +1598,15 @@ def optical_tip():
         "Optical (S/PDIF) out is an output of its own, \"AE-9 Optical Out\": apps that play "
         f"there get the jack, 44.1–{optical_top_khz()} kHz, 16 or 24-bit stereo, bit for bit, "
         "without the DSP. Set the level on your receiver.\n\n"
-        "With driver 0.14.0 it doesn't copy the main output: optical is quiet unless an app "
-        "plays to it (or \"Main output with effects\" is picked below).\n\n"
-        "It's silent while Direct Mode plays 44.1 or 88.2 kHz: the card's optical "
-        "transmitter feeds its DAC then.")
+        + ("From driver 0.14.1 a mirror switch (off by default) has optical play the card's "
+           "mix while no app plays to it: after SBX and the EQ, as Creative's \"Play stereo mix "
+           "to digital output\" does. " + MIRROR_MIX_NOTE + "\n\n"
+           if C.live_has(C.OPTICAL_MIRROR) else
+           "With driver 0.14.0 it doesn't copy the main output: optical is quiet unless an app "
+           "plays to it (or \"Main output with effects\" is picked below).\n\n")
+        + "AE-9 Optical Out is silent while Direct Mode plays 44.1 or 88.2 kHz: the card's "
+        "optical transmitter feeds its DAC then"
+        + (" (the mirror plays on)." if C.live_has(C.OPTICAL_MIRROR) else "."))
 
 
 SURROUND_CFGS = ("4.0", "4.1", "5.1")
@@ -1873,6 +1907,18 @@ OPTICAL_PLAYS_TIP = (
     "• Encoder: AC-3 (or DTS) surround for a receiver; see the Encoder page.\n\n"
     "With the mirror, an app playing to AE-9 Optical Out takes the jack while it "
     "plays; with effects, it's mixed in.")
+LINE_IN_TIP = ("The level of the jack in Line-In mode (driver 0.14.1). The Level slider above "
+               "is the mic's; each keeps its own. Set while the jack takes a microphone, it "
+               "applies when you switch to Line-In. Line-In mode is experimental.")
+
+
+def line_in_text(raw):
+    return "muted" if raw == 0 else f"{C.mic_raw_to_db(raw):+d} dB"
+
+
+NR_LEVEL_TIP = ("How hard Noise Reduction works, from Creative's \"Low\" to \"High\". It acts "
+                "while Voice Clarity and Noise Reduction are both on. Higher takes out more "
+                "noise.")
 VOICE_CLARITY_TIP = (
     "Creative's Voice Clarity for the head unit mic, done in the card's DSP:\n\n"
     "• Acoustic Echo Cancellation removes the speakers' sound from the mic.\n"
@@ -2266,6 +2312,11 @@ class SpeakerSetup(QWidget):
             db = card.get(C.speaker_level(ch), 0) or 0
             self._show(lvl, db)
             lvl_val.setText(db_text(db))
+            c = card.control(C.speaker_distance(ch))
+            if c and (dist.minimum(), dist.maximum()) != (c.min, c.max):
+                dist.blockSignals(True)         # the card's own range: the AE-7 to 200 cm (0.14.1)
+                dist.setRange(c.min, c.max)
+                dist.blockSignals(False)
             cm = card.get(C.speaker_distance(ch), 0) or 0
             self._show(dist, cm)
             delay.setText(self._delay_text(cm))
@@ -2332,6 +2383,28 @@ class VoiceClarity(QWidget):
         self.miceq.setMinimumWidth(360)
         self.miceq.activated.connect(lambda i: self._set(C.VC_MICEQ, i))
         g.addWidget(self.miceq, len(self.EFFECTS), 2)
+        # the AE-7's Noise Reduction strength (driver 0.14.1): Creative's Low..High
+        self.nr_lbl = label("Noise Reduction strength")
+        self.nr_lbl.setToolTip(NR_LEVEL_TIP)
+        g.addWidget(self.nr_lbl, len(self.EFFECTS) + 1, 1)
+        self.nr_row = QWidget()
+        nr = QHBoxLayout(self.nr_row)
+        nr.setContentsMargins(0, 0, 0, 0)
+        nr.setSpacing(10)
+        nr.addWidget(label("Low", "muted"))
+        self.nr = QSlider(Qt.Horizontal)
+        self.nr.setRange(0, 100)
+        self.nr.setPageStep(10)
+        self.nr.setMinimumWidth(220)
+        nr_set = Throttle(lambda v: self.card.set(C.VC_NR_LEVEL, v), 60)
+        self.nr.valueChanged.connect(nr_set)
+        nr.addWidget(self.nr)
+        nr.addWidget(label("High", "muted"))
+        nr.addWidget(info_button(NR_LEVEL_TIP))
+        nr.addStretch()
+        g.addWidget(self.nr_row, len(self.EFFECTS) + 1, 2)
+        self.nr_lbl.setVisible(False)
+        self.nr_row.setVisible(False)
         g.setColumnStretch(3, 1)
         lay.addLayout(g)
         self.note = label("", "hint", wrap=True)
@@ -2417,6 +2490,8 @@ class VoiceClarity(QWidget):
         if not has:
             self.note.setText("")
             self.used_note.hide()
+            self.nr_lbl.setVisible(False)
+            self.nr_row.setVisible(False)
             return
         self.used_note.setVisible(bool(self.card.get(C.MIC_MONITOR_USED, False))
                                   and C.vc_in_use(self.card)
@@ -2434,6 +2509,20 @@ class VoiceClarity(QWidget):
         if [self.miceq.itemText(k) for k in range(self.miceq.count())] != items:
             self.miceq.clear()
             self.miceq.addItems(items)
+        has_nr = self.card.has(C.VC_NR_LEVEL)
+        self.nr_lbl.setVisible(has_nr)
+        self.nr_row.setVisible(has_nr)
+        if has_nr:
+            c = self.card.control(C.VC_NR_LEVEL)
+            self.nr.blockSignals(True)
+            if c and (self.nr.minimum(), self.nr.maximum()) != (c.min, c.max):
+                self.nr.setRange(c.min, c.max)
+            if not self.nr.isSliderDown():
+                self.nr.setValue(int(self.card.get(C.VC_NR_LEVEL, 0) or 0))
+            self.nr.blockSignals(False)
+            nr_on = on and bool(self.card.get(C.VC_NR, False))
+            self.nr_row.setEnabled(nr_on)
+            self.nr_lbl.setEnabled(nr_on)
         eq = self.card.get(C.VC_MICEQ, 0) or 0
         self.miceq.setCurrentIndex(eq)
         self.miceq.setEnabled(on)
@@ -2833,6 +2922,26 @@ class RecordingPage(Page):
         self.jack_note = label("", "hint", wrap=True)
         self.jack_note.setVisible(False)
         self.lay.addWidget(self.jack_note)
+        # Line-In's own level (the AE-7, driver 0.14.1); the Level above is the mic's
+        self.line_row = QWidget()
+        lr2 = QHBoxLayout(self.line_row)
+        lr2.setContentsMargins(0, 0, 0, 0)
+        lr2.setSpacing(10)
+        lr2.addWidget(label("Line-In level"))
+        self.line_in = QSlider(Qt.Horizontal)
+        self.line_in.setRange(0, 99)
+        self.line_in.setPageStep(3)
+        self.line_in.setMinimumWidth(260)
+        line_set = Throttle(lambda v: self.card.set(C.LINE_IN, v), 40)
+        self.line_in.valueChanged.connect(lambda v: (self.line_val.setText(line_in_text(v)), line_set(v)))
+        lr2.addWidget(self.line_in)
+        self.line_val = label("", "muted")
+        self.line_val.setMinimumWidth(60)
+        lr2.addWidget(self.line_val)
+        lr2.addWidget(info_button(LINE_IN_TIP))
+        lr2.addStretch()
+        self.line_row.setVisible(False)
+        self.lay.addWidget(self.line_row)
 
         self.lay.addStretch()
 
@@ -2974,6 +3083,18 @@ class RecordingPage(Page):
                                       "the one test with a real source it recorded near-silence."))
         elif not line and self.jack_note.text().startswith("Experimental"):
             self._jack_say("")
+
+    def _refresh_line_in(self):
+        has = self.card.has(C.LINE_IN)
+        self.line_row.setVisible(has)
+        if not has:
+            return
+        raw = int(self.card.get(C.LINE_IN, 0) or 0)
+        if not self.line_in.isSliderDown():
+            self.line_in.blockSignals(True)
+            self.line_in.setValue(raw)
+            self.line_in.blockSignals(False)
+        self.line_val.setText(line_in_text(raw))
 
     def _phantom_write(self, on):
         # The state shown follows the head unit's report (the change event), not the write.
@@ -3191,6 +3312,7 @@ class RecordingPage(Page):
         self._refresh_phantom()
         self._refresh_listen()
         self._refresh_jack()
+        self._refresh_line_in()
         self.vc.refresh()
         self.mic_jack.setVisible(self.card.has(C.HU_MIC) or self.card.has(C.CARD_MIC))
         if self.card.has(C.HU_MIC):

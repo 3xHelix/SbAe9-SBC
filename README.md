@@ -11,7 +11,7 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0).
+[SbAe9-Drv v0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1).
 It also runs the **Sound Blaster AE-7** with the driver's experimental AE-7
 support (see [below](#sound-blaster-ae-7-experimental)).
 
@@ -62,13 +62,17 @@ doesn't have:
   and What U Hear, CrystalVoice. From driver 0.14.0: Speaker Setup (bass
   redirect, crossover, and levels that only cut, -12 to 0 dB), optical out
   as its own output (44.1 to 96 kHz; silent while Direct Mode plays 44.1 or
-  88.2 kHz), and the Microphone / Line-In choice for the combo jack.
+  88.2 kHz), and the Microphone / Line-In choice for the combo jack. From
+  driver 0.14.1: the optical mirror (on the AE-7 it plays the card's mix,
+  after SBX and the EQ), Line-In's own level, the Noise Reduction strength,
+  and speaker distances up to 200 cm.
 - **Not there:** the head unit, optical in, the optical mirror (driver
-  0.14.0), the encoder (so no Encoder page), native DSD, 176.4 kHz, a 24-bit
+  0.14.0; there from 0.14.1), the encoder (so no Encoder page), native DSD, 176.4 kHz, a 24-bit
   playback choice (the AE-7 plays 32-bit), the mic monitor.
 - **Not tested yet:** in 5.1, the Rear jack and the center channel (the
   front pair has been heard, and the subwoofer channel on the C/Sub jack
-  felt); Speaker Setup and optical out; Line-In, which recorded near-silence
+  felt); Speaker Setup; optical out and its mirror beyond 44.1 and 48 kHz
+  (tested on one AE-7 with driver 0.14.1); Line-In, which recorded near-silence
   in the one test with a real source. The app marks these.
 
 The AE-7's controls and rates follow the driver's experimental support and
@@ -270,6 +274,7 @@ For everything, use the latest
 | The Sound Blaster AE-7 (experimental), the card's model read from the driver | [0.13.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.0) |
 | Custom headphone profiles on a PC with only an AE-7 | [0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1) |
 | The EQ with SBX off; on the AE-7, Speaker Setup, optical out, DSP mode at 44.1-96 kHz, Microphone / Line-In | [0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0) |
+| On the AE-7, the optical mirror (the card's mix), Line-In's own level, the Noise Reduction strength | [0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1) |
 
 </details>
 

@@ -3,6 +3,31 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## 0.26.0 (2026-12-09)
+
+Pairs with
+[SbAe9-Drv v0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1).
+For driver 0.14.1's AE-7 controls. Older drivers, and the AE-9, work as
+before.
+
+AE-7 (experimental), with driver 0.14.1:
+
+- Optical out's mirror switch is back. On the AE-7 the mirror plays the
+  card's mix after SBX and the EQ, as Creative's "Play stereo mix to digital
+  output" does (on the AE-9 it's the main output before the DSP, bit for
+  bit). The menu says "Mirror of the card's mix (with SBX / EQ)". It's
+  experimental: tested at 44.1 and 48 kHz, and if optical stays silent after
+  a suspend, switch the mirror off and on. Direct Mode at 44.1 or 88.2 kHz
+  doesn't silence the mirror, only AE-7 Optical Out. With 0.14.1 the page
+  says optical out was tested on one AE-7, at 44.1 and 48 kHz.
+- Recording: a Line-In level slider, Line-In's own level. The Level slider
+  above it is the mic's again. Line-In mode is still marked experimental.
+- Voice Clarity: a Noise Reduction strength slider (Creative's Low to High),
+  active while Voice Clarity and Noise Reduction are on.
+- Speaker Setup: the distances go as far as the driver allows: 200 cm on the
+  AE-7, as on Windows (500 cm on the AE-9, as before).
+- tools/fake_ae7.py --0.14.1 shows these on a fake AE-7.
+
 ## 0.25.0 (2026-12-04)
 
 Pairs with

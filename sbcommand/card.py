@@ -39,6 +39,10 @@ CARD_PHONES = "Card Headphone Headset-out Plugged"   # read-only: the card's hea
 CARD_MIC = "Card Line-in Mic-in Plugged"             # read-only: the card's line-in / mic-in jack
 INPUT_SELECT = "Multipurpose Input Select"    # the AE-7 (driver 0.14): Microphone / Line-In;
                                               # EBUSY while recording
+# The AE-7 (driver 0.14.1): Line-In's own level, the same scale as MIC
+# (MIC is the mic's level only); written while the mic is picked, it's sent
+# at the next switch to Line-In.
+LINE_IN = "Line-In Capture Volume"
 # Older names of renamed controls: released drivers' (kept for good) and some
 # test builds' (until every build in use has the new ones).
 ALIASES = {
@@ -100,6 +104,7 @@ CARD_ANSWERING = "Card Answering"
 VC = "Voice Clarity Capture Switch"
 VC_AEC = "Acoustic Echo Cancellation Capture Switch"
 VC_NR = "Noise Reduction Capture Switch"
+VC_NR_LEVEL = "Noise Reduction Capture Volume"   # the AE-7 (driver 0.14.1): 0..100, Low..High
 VC_SVM = "Mic Smart Volume Capture Switch"
 VC_MICEQ = "Mic EQ Capture Enum"
 VC_MORPH = "Voice Morphing Capture Enum"
@@ -1013,6 +1018,24 @@ _LIVE = None
 def use_mixer(mixer):
     global _LIVE
     _LIVE = mixer
+
+
+def live_has(name):
+    """The open card has this control (False while none is open)."""
+    return _LIVE is not None and _LIVE.has(name)
+
+
+# Cards whose Optical Out Mirror Switch plays the card's own mix, after SBX
+# and the EQ (Creative's "Play stereo mix to digital output"), not the main
+# output's stream bit for bit as on the AE-9: the AE-7 (driver 0.14.1).
+# Tested at 44.1 / 48 kHz only; Direct Mode's 44.1 / 88.2 kHz silence of
+# AE-7 Optical Out doesn't touch it.
+MIRROR_MIX = ("ae7",)
+
+
+def mirror_mix():
+    """The managed card's optical mirror is its mix after SBX and the EQ."""
+    return model().key in MIRROR_MIX
 
 
 # The AE-7's DSP mode at 44.1-96 kHz came in the same driver change as its
