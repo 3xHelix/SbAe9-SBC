@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-from PySide6.QtCore import QProcess, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QProcess, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
@@ -34,12 +34,30 @@ def tool(icon_name, tip, size=24):
     return b
 
 
+class _FreshTip(QObject):
+    """Words a button's tooltip when it's about to show, so it matches the
+    card found since the button was made (as its popup does)."""
+
+    def __init__(self, button, body):
+        super().__init__(button)
+        self._body = body
+        button.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.ToolTip:
+            obj.setToolTip(self._body())
+        return False
+
+
 def info_button(text, tip=None):
-    """An (i) button: `text` in a popup. `text` can be a function, for texts
-    worded by the managed card's profile when clicked."""
+    """An (i) button: `text` in a popup and its tooltip. `text` can be a
+    function, for texts worded by the managed card's profile; both are worded
+    when shown, not when the button is made (often before a card is found)."""
     def body():
         return C.for_card(text() if callable(text) else text)
     b = tool("info", tip or body(), 18)
+    if not tip:
+        _FreshTip(b, body)
     b.clicked.connect(lambda: QMessageBox.information(b.window(), "About this setting", body()))
     return b
 

@@ -3,6 +3,13 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- A control the driver adds while the app runs now shows its row
+  without a restart.
+- The (i) buttons' tooltips are worded for the card found, as their popups
+  already were, even when the app started before the card was found.
+
 ## 0.26.2 (2026-12-15)
 
 - Kit 0.4.6:

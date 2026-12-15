@@ -520,6 +520,8 @@ class AE9(QObject):
                 continue
             if mask & alsa.EVENT_MASK_INFO:
                 self.mixer.refresh_info(numid)
+            if mask & (alsa.EVENT_MASK_INFO | alsa.EVENT_MASK_ADD):
+                # a new control can show a row (Line-In, NR level): pages re-check
                 self.info_changed.emit(c.name)
             if mask & alsa.EVENT_MASK_VALUE:
                 if c.name == CARD_ANSWERING and not self._card_answering():
