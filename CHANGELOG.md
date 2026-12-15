@@ -3,7 +3,7 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## 0.26.2 (unreleased)
+## 0.26.2 (2026-12-15)
 
 - Kit 0.4.6:
   - a closed mixer raises an error instead of aborting the app;
