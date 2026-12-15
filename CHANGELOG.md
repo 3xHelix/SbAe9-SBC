@@ -5,6 +5,13 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Update checks: on first start the app asks whether it may check GitHub
+  once a day for a new version (it never goes online before a yes; Settings
+  → Application → Updates turns it off). A newer stable release shows its
+  notes, the driver it pairs with (warning when the loaded driver is
+  older), and Update now / Skip this version / Later. Update now downloads
+  the release, checks its checksum and runs its install.sh, then offers a
+  restart. A git clone is told to `git pull` instead.
 - A control the driver adds while the app runs now shows its row
   without a restart.
 - The (i) buttons' tooltips are worded for the card found, as their popups

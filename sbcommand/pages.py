@@ -3750,6 +3750,24 @@ def alsamixer_command(card_index):
     return None
 
 
+def update_status(u):
+    """The Settings line under "Check for new versions"."""
+    if not u.enabled:
+        return "Off: the app doesn't go online." if u.asked else "Not set yet."
+    if u.busy:
+        return "Checking…"
+    if u.error:
+        return f"The last check failed: {u.error}"
+    new = u.available()
+    if new:
+        return f"Version {new.version} is out (you have {__version__})."
+    last = u.settings["update_last"]
+    if not last:
+        return "Not checked yet."
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(last))
+    return f"You have the latest version ({__version__}). Last checked {when}."
+
+
 class SettingsPage(Page):
     title = "Settings"
 
@@ -3866,6 +3884,29 @@ class SettingsPage(Page):
         self.restore_rate.setChecked(bool(ctx.settings["restore_rate_on_start"]))
         self.restore_rate.toggled.connect(lambda on: ctx.settings.__setitem__("restore_rate_on_start", on))
         self.lay.addWidget(self.restore_rate)
+
+        self.lay.addWidget(label("Updates", "sectionTitle"))
+        self.upd_check = QCheckBox("Check for new versions once a day")
+        self.upd_check.setToolTip("Asks GitHub for the latest release and compares it with this one")
+        self.upd_check.setChecked(ctx.updates.enabled)
+        self.upd_check.toggled.connect(ctx.updates.set_enabled)
+        self.lay.addWidget(self.upd_check)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.upd_now = QPushButton("Check now")
+        self.upd_now.clicked.connect(lambda: ctx.updates.check(manual=True))
+        row.addWidget(self.upd_now)
+        self.upd_show = QPushButton("See what's new")
+        self.upd_show.clicked.connect(self._show_update)
+        row.addWidget(self.upd_show)
+        self.upd_status = label("", "muted", wrap=True)
+        row.addWidget(self.upd_status, 1)
+        self.lay.addLayout(row)
+        self.lay.addWidget(label("Only the latest release's version and notes are fetched; nothing "
+                                 "about you or your card is sent. Off: the app never goes online.",
+                                 "hint", wrap=True))
+        ctx.updates.state_changed.connect(self._refresh_updates)
+        self._refresh_updates()
         self.lay.addStretch()
 
         # --- Device tab ---
@@ -3986,6 +4027,22 @@ class SettingsPage(Page):
     def _apply_scale(self):
         self.ctx.settings["ui_scale"] = self.scale.value()
         self.ctx.restart_requested.emit()
+
+    def _refresh_updates(self):
+        u = self.ctx.updates
+        self.upd_check.blockSignals(True)
+        self.upd_check.setChecked(u.enabled)
+        self.upd_check.blockSignals(False)
+        self.upd_now.setEnabled(u.enabled and not u.busy)
+        new = u.available()
+        self.upd_show.setVisible(new is not None)
+        self.upd_status.setText(update_status(u))
+
+    def _show_update(self):
+        new = self.ctx.updates.available()
+        win = self.window()
+        if new and hasattr(win, "show_update"):
+            win.show_update(new)
 
     def _pick_palette(self, key):
         if key != T.CURRENT:

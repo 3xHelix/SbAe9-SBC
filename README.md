@@ -165,7 +165,7 @@ always runs the version you last installed, not a half-edited source folder.
 | **Scout Mode** | Creative's Scout Mode (footstep EQ with Smart Volume). |
 | **Encoder** | Send the card's mix over optical as AC-3 or DTS (experimental), encoded on your PC by your ffmpeg. |
 | **Mixer** | Output volume (the same as the head unit's knob), mute, per-channel levels, mic level. |
-| **Settings** | Palette, UI scale, Glass, title bar style, start at login. The **Device** tab shows driver info and every ALSA control. |
+| **Settings** | Palette, UI scale, Glass, title bar style, start at login, update checks. The **Device** tab shows driver info and every ALSA control. |
 
 ### Direct Mode, in short
 
@@ -300,6 +300,22 @@ sudo ae9-get-firmware AECMDMasterInstaller_3.4.92.00.exe
 | `~/.config/pipewire/pipewire.conf.d/90-sbae9-sbc-rates.conf` | Only if you pick a sample rate. Delete it to go back to PipeWire's defaults. |
 | `~/.config/wireplumber/wireplumber.conf.d/91-sbae9-sbc-mic.conf` | Only if you pick a mic sample rate. Choosing *Automatic* removes it. |
 | `~/.config/autostart/sbae9-sbc.desktop` | Only while "Start at login" is on. |
+| `~/.cache/sbae9-sbc/update-*` | Only while an update downloads; removed when it's done. |
+
+## Updates
+
+On first start the app asks whether it may check GitHub once a day for a new
+version. Until you say yes it never goes online, and Settings → Application →
+Updates turns it off again. A check asks GitHub for the latest stable release
+(pre-releases are skipped) and compares it with the version you're running;
+nothing about you or your card is sent.
+
+When a newer version is out, a window shows its notes and the driver version
+it pairs with (with a warning if your loaded driver is older). **Update now**
+downloads the release, checks it against its `.sha256`, and runs its
+`install.sh` for you, as a manual install does (no password); then restart
+the app. Running from a git clone, update with `git pull` and `./install.sh`
+instead.
 
 ---
 

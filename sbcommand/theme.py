@@ -205,6 +205,7 @@ QHeaderView::section {{
     background: {rgba(SHADE, 0.18)}; color: {MUTED}; border: none; padding: 5px; font-size: 12px;
 }}
 QLineEdit {{ background: {PANEL}; border: none; padding: 6px 8px; selection-background-color: {ACCENT}; }}
+QTextBrowser {{ background: {PANEL}; color: {TEXT}; border: none; padding: 6px 10px; selection-background-color: {ACCENT}; }}
 QInputDialog, QMessageBox, QDialog {{ background: {DIALOG}; }}
 """
 

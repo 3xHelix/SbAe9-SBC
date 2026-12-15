@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainW
 from sbae9kit import ae9, desktop, frame, glass
 
 from . import card as C
-from . import applier, config, encoder, icons, pages, pipewire, profiles
+from . import applier, config, encoder, icons, pages, pipewire, profiles, update_ui, updates
 from .applier import Applier, Change
 from . import theme as T
 from .widgets import ApplyOverlay, Throttle, VolumeRow, label
@@ -49,6 +49,7 @@ class Context(QObject):
         # Keep PipeWire's rate inside what the card takes right now: Direct
         # Mode, the 5.1 profile and the driver's pcm_rates all change that.
         # stream changes go one at a time, each with a settle period
+        self.updates = updates.Updater(self.settings, self)   # never online unless the user said yes
         self.applier = Applier(self.pw.refresh, self)
         self.applier.add_followup(self._recheck_rate)
         self._in_followup = False
@@ -699,6 +700,22 @@ class MainWindow(QMainWindow):
         self.dsp_wait.button.clicked.connect(self._use_48k)
         v.addWidget(self.dsp_wait)
 
+        # first run: may the app check GitHub for new versions? (never online before a yes)
+        self.update_ask = pages.Banner(
+            "Check GitHub once a day for new versions of Sound Blaster Command? It only asks "
+            "for the latest release; nothing about you or your card is sent. You can change "
+            "this in Settings.", action="Yes, check daily")
+        self.update_ask.layout().setContentsMargins(16, 8, 16, 8)
+        self.update_ask.button.clicked.connect(lambda: ctx.updates.set_enabled(True))
+        self.update_no = QPushButton("No thanks")
+        self.update_no.clicked.connect(lambda: ctx.updates.set_enabled(False))
+        self.update_ask.layout().addWidget(self.update_no)
+        v.addWidget(self.update_ask)
+        self.update_ask.setVisible(not ctx.updates.asked)
+        ctx.updates.state_changed.connect(self._update_state)
+        ctx.updates.checked.connect(self._update_checked)
+        self._update_dlg = None
+
         mid = QHBoxLayout()
         mid.setSpacing(0)
         v.addLayout(mid, 1)
@@ -945,6 +962,27 @@ class MainWindow(QMainWindow):
         """Re-run the page list (a card switch can offer other pages)."""
         self._shown_present = None
         self._show_card(self.card.present and self.card.answering)
+
+    # --- new versions --------------------------------------------------------
+    def _update_state(self):
+        self.update_ask.setVisible(not self.ctx.updates.asked)
+
+    def _update_checked(self, release, manual):
+        if self.isVisible() and self.ctx.updates.offer(release, manual):
+            self.show_update(release)
+
+    def show_update(self, release):
+        """The "new version" window, one at a time."""
+        dlg = self._update_dlg
+        if dlg is not None and dlg.isVisible() and dlg.release.version == release.version:
+            dlg.raise_()
+            dlg.activateWindow()
+            return dlg
+        if dlg is not None:
+            dlg.close()
+        self._update_dlg = dlg = update_ui.UpdateDialog(self.ctx, release, self)
+        dlg.open()
+        return dlg
 
     def _refresh_dsp_wait(self, *_):
         rate = self.card.answering and C.dsp_waiting_rate(self.card, pipewire.card_stream())

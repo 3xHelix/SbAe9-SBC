@@ -89,6 +89,7 @@ def main():
 
     win = MainWindow(ctx)
     win.show()
+    ctx.updates.start()      # checks only once the user said yes
 
     def switch_palette(name):
         """Restyle by rebuilding the window; the card, PipeWire helpers and

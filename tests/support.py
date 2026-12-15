@@ -321,6 +321,14 @@ subprocess.Popen = _no_subprocess
 QProcess.start = _qprocess_start
 
 
+def _no_network(*a, **k):
+    raise AssertionError(f"a test tried to go online: {a}")
+
+
+import urllib.request  # noqa: E402
+urllib.request.urlopen = _no_network
+
+
 def _sync_refresh(self):
     """Watcher.refresh, but synchronous from the fake pw-dump."""
     self.nodes = pipewire.Nodes(json.loads(PW.run("pw-dump")))

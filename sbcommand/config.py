@@ -74,6 +74,10 @@ DEFAULTS = {
     "dsp_louder_seen": False,  # driver 0.12.11's "DSP mode is 6 dB louder" warning was shown
     "hp_plug_notice": True,  # Playback's "headphones plugged in, but it plays on Speakers" notice
     "card": None,            # the card managed with two in the machine: its ALSA id ("AE9"); None = the first
+    "update_check": None,    # check GitHub daily for a new version: None = not asked yet, True / False
+    "update_last": 0,        # when it last checked (seconds since 1970)
+    "update_skip": "",       # a version the user said to skip
+    "update_seen": "",       # the latest version the last check found
 }
 # (and "cards", written only once another card has a setting: per-card
 # settings of cards other than the AE-9, by ALSA id: {"AE7": {"rate_mode": ...}})
