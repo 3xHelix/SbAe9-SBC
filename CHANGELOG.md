@@ -5,6 +5,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- The app, its panel widget and the optical out service start from a
+  terminal with a Python virtualenv or conda env active: the launcher falls
+  back to the system's python3 when the env's has no PySide6.
 - Update checks: on first start the app asks whether it may check GitHub
   once a day for a new version (it never goes online before a yes; Settings
   → Application → Updates turns it off). A newer stable release shows its

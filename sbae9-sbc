@@ -4,8 +4,24 @@
 # `sbae9-sbc ctl ...` runs the command-line control (no window; the panel
 # widget uses it).
 HERE="$(dirname "$(readlink -f "$0")")"
+
+# A Python virtualenv or conda env active in the terminal puts its python3
+# first, usually without PySide6: then use the system's python3 that has it.
+PY=python3
+if [ -n "$VIRTUAL_ENV$CONDA_PREFIX" ]; then
+    has_qt() { "$1" -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('PySide6') is None)" 2>/dev/null; }
+    if ! has_qt python3; then
+        for p in /usr/bin/python3 /usr/local/bin/python3; do
+            if [ -x "$p" ] && has_qt "$p"; then
+                PY="$p"
+                break
+            fi
+        done
+    fi
+fi
+
 if [ "$1" = ctl ]; then
     shift
-    exec python3 -c "import sys; sys.path.insert(0, sys.argv[1]); from sbcommand.ctl import main; sys.exit(main(sys.argv[2:]))" "$HERE" "$@"
+    exec "$PY" -c "import sys; sys.path.insert(0, sys.argv[1]); from sbcommand.ctl import main; sys.exit(main(sys.argv[2:]))" "$HERE" "$@"
 fi
-exec python3 -c "import sys; sys.path.insert(0, sys.argv[1]); from sbcommand.__main__ import main; sys.exit(main())" "$HERE" "$@"
+exec "$PY" -c "import sys; sys.path.insert(0, sys.argv[1]); from sbcommand.__main__ import main; sys.exit(main())" "$HERE" "$@"
