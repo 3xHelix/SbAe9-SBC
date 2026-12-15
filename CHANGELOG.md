@@ -5,12 +5,14 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## 0.26.2 (unreleased)
 
-- Kit 0.4.5:
+- Kit 0.4.6:
   - a closed mixer raises an error instead of aborting the app;
   - card names no longer leak memory or crash detection when cut
     mid-character;
   - the mixer is safe across threads;
-  - running out of memory is handled like any other card error.
+  - running out of memory is handled like any other card error;
+  - with two cards, a driver reload that renumbers them can't mix up whose
+    devices are whose.
 
 AE-7 (experimental), optical out with driver 0.14.1:
 
