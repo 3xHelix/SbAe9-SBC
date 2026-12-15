@@ -23,6 +23,23 @@ class AE9DistanceTest(AE9Case):
 
 
 class AE7DistanceTest(AE7Case):
+    def test_clamped_without_a_write(self):
+        m = self.mixer
+        m.add_bool(C.BASS_REDIRECT, False)
+        for ch in C.SPEAKER_CHANNELS:
+            m._add(C.speaker_level(ch), 0, type=alsa.TYPE_INTEGER, min=-12, max=0, items=[])
+            m._add(C.speaker_distance(ch), 450, type=alsa.TYPE_INTEGER, min=0, max=500, items=[])
+        st = self.playback(1).setup
+        dist = next(iter(st.rows.values()))[3]
+        self.assertEqual(dist.value(), 450)
+        before = len(m.writes)
+        for ch in C.SPEAKER_CHANNELS:          # the driver caps it: 200 cm
+            m.controls[C.speaker_distance(ch)].max = 200
+        st.refresh()
+        self.assertEqual((dist.minimum(), dist.maximum()), (0, 200))
+        self.assertEqual(dist.value(), 200)
+        self.assertEqual(len(m.writes), before)
+
     def test_capped_at_200(self):
         m = self.mixer
         m.add_bool(C.BASS_REDIRECT, False)
@@ -152,18 +169,53 @@ class AE7MirrorTest(AE7Case):
         self.assertIn("Mirror of the card's mix (with SBX / EQ)", texts)
         self.assertNotIn("Mirror of the main output (bit-exact, no effects)", texts)
         self.assertEqual(pg.optical_lbl.text(), "On — the card's mix")
-        self.assertIn("tested at 44.1 and 48 kHz", pg.optical_note.text())
-        self.assertIn("after SBX and the EQ", pg.plays_note.text())
+        self.assertIn("with Direct Mode off", pg.optical_note.text())
+        # the experimental note once, by the menu that switches the mirror
+        self.assertIn("tested at 44.1 and 48 kHz", pg.plays_note.text())
+        self.assertIn('set "Optical out plays" to "Its own output" and back', pg.plays_note.text())
+        notes = [pg.optical_note.text(), pg.optical_quality_note.text(), pg.plays_note.text()]
+        self.assertEqual(sum(pages.MIRROR_MIX_NOTE in t for t in notes), 1)
+        self.assertNotIn("switch the mirror off and on", " ".join(notes))
+        for t in notes + [pages.optical_tip()]:
+            self.assertNotIn("mirrors the main output", t)
+            self.assertNotRegex(t, r"with SBX and the EQ\.")    # never claimed for Direct Mode
+        self.assertIn("isn't known yet", pages.optical_tip())
         self.assertIn("Play stereo mix to digital output", pages.optical_tip())
         self.assertNotIn("doesn't copy the main output", pages.optical_tip())
         self.assertIn("tested on one AE-7", pg.optical_untested.text())
 
-    def test_not_silenced_by_direct_44k1(self):
+    def test_not_silenced_by_direct_44k1_88k2(self):
+        self.mixer.external(C.DIRECT, True)
+        pg = self.playback(2)
+        for rate in (44100, 88200):
+            S.PW.stream = (rate, 2)
+            self.assertIsNone(pg._direct_silence())
+            pg.refresh()
+            self.assertEqual(pg.optical_lbl.text(), "On — the card's mix")
+
+    def test_own_stream_silenced_by_direct_44k1_88k2(self):
+        self.mixer.external(C.DIRECT, True)
+        S.PW.optical_stream = (48000, 2, "S16_LE")
+        pg = self.playback(2)
+        for rate in (44100, 88200):
+            S.PW.stream = (rate, 2)
+            pg.refresh()
+            self.assertEqual(pg._direct_silence(), rate)
+            self.assertEqual(pg.optical_lbl.text(), "On — silent right now")
+            self.assertIn("stop the app playing to AE-7 Optical Out", pg.optical_note.text())
+        S.PW.stream = (48000, 2)
+        pg.refresh()
+        self.assertEqual(pg.optical_lbl.text(), "On — playing its own stream")
+        self.assertIn("goes back to the card's mix", pg.optical_note.text())
+
+    def test_mirror_off_direct_44k1_points_to_the_mirror(self):
+        self.mixer.external(C.OPTICAL_MIRROR, False)
         self.mixer.external(C.DIRECT, True)
         S.PW.stream = (44100, 2)
         pg = self.playback(2)
-        self.assertEqual(pg.optical_silent_because("stereo"), [])
-        self.assertEqual(pg.optical_lbl.text(), "On — the card's mix")
+        self.assertEqual(pg.optical_lbl.text(), "On — waiting for AE-7 Optical Out")
+        self.assertIn("switch mirroring on", pg.optical_note.text())
+        self.assertNotIn("Direct Mode off, bring it back", pg.optical_note.text())
 
     def test_mirror_off_waits_for_optical_out(self):
         self.mixer.external(C.OPTICAL_MIRROR, False)

@@ -3,6 +3,30 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## 0.26.2 (unreleased)
+
+- Kit 0.4.5:
+  - a closed mixer raises an error instead of aborting the app;
+  - card names no longer leak memory or crash detection when cut
+    mid-character;
+  - the mixer is safe across threads;
+  - running out of memory is handled like any other card error.
+
+AE-7 (experimental), optical out with driver 0.14.1:
+
+- The mirror is described as the card's mix everywhere. Two texts still
+  said "mirrors the main output", which on the AE-9 means the stream before
+  the DSP.
+- SBX and the EQ are said to be on the mirror with Direct Mode off only.
+  What it carries in Direct Mode isn't known yet.
+- Direct Mode at 44.1 / 88.2 kHz with the mirror off: the page says to
+  switch mirroring on instead of "other rates, or Direct Mode off, bring it
+  back" (optical is quiet at any rate then). While an app plays to AE-7
+  Optical Out, it adds that stopping it brings the mirror back.
+- The mirror's experimental note shows once, under "Optical out plays", and
+  says how to wake a mirror that's silent after sleep: set "Optical out
+  plays" to "Its own output" and back. There's no separate mirror switch.
+
 ## 0.26.1 (2026-12-09)
 
 - Kit 0.4.3: the ALSA mixer frees its memory when it closes, and also when

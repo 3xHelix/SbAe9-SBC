@@ -771,8 +771,8 @@ class PlaybackPage(Page):
         mr.addWidget(self.plays)
         mr.addWidget(info_button(lambda: OPTICAL_PLAYS_TIP if C.is_ae9() else OPTICAL_PLAYS_TIP + (
             C.for_card("\n\nOn the AE-9 the mirror is different (driver 0.14.1): it plays the card's "
-                       "mix after SBX and the EQ, as Creative's \"Play stereo mix to digital "
-                       "output\" does. Experimental. The AE-9 has no encoder.")
+                       "mix, as Creative's \"Play stereo mix to digital output\" does: SBX and the EQ "
+                       "are on it with Direct Mode off. Experimental. The AE-9 has no encoder.")
             if C.mirror_mix() and C.live_has(C.OPTICAL_MIRROR) else
             "\n\nThe AE-7 has no mirror with driver 0.14.0, and no encoder yet: those two "
             "aren't offered on it.")))
@@ -1328,7 +1328,9 @@ class PlaybackPage(Page):
         self._refresh_plays(n)
         about = (f"Apps can play to optical on its own, as a second output: 44.1–{optical_top_khz()} kHz, "
                  "16 or 24-bit stereo, with the main output carrying on as before. "
-                 + ("While nothing plays to it, optical mirrors the main output. "
+                 + ("While nothing plays to it, optical plays the card's mix. "
+                    if self._mirroring() and C.mirror_mix() else
+                    "While nothing plays to it, optical mirrors the main output. "
                     if self._mirroring() else
                     "While nothing plays to it, optical stays quiet (mirroring is off). ")
                  + "The switch above turns optical off altogether.")
@@ -1398,8 +1400,8 @@ class PlaybackPage(Page):
                               "Optical plays what apps send to AE-9 Optical Out, and copies the main "
                               "output while nothing does (driver 0.12.1 makes that a choice).")
         elif cur == "mirror" and C.mirror_mix():
-            note = C.for_card("While nothing plays to AE-9 Optical Out, optical plays the card's mix "
-                              "after SBX and the EQ. " + MIRROR_MIX_NOTE)
+            note = C.for_card("While nothing plays to AE-9 Optical Out, optical plays the card's mix: "
+                              "SBX and the EQ are on it with Direct Mode off. " + MIRROR_MIX_NOTE)
         elif cur == "mirror":
             note = C.for_card("While nothing plays to AE-9 Optical Out, optical copies the main output "
                               "as sent: before SBX and EQ, bit for bit.")
@@ -1454,8 +1456,11 @@ class PlaybackPage(Page):
         (the AE-7 in Direct Mode at 44.1 / 88.2 kHz), or None."""
         if not C.direct_on(self.card):
             return None
-        if C.mirror_mix() and self._mirroring() and not pipewire.optical_out_stream():
-            return None         # the mirror isn't silenced (only AE-7 Optical Out is)
+        if self.card.has(C.OPTICAL_MIRROR) and not pipewire.optical_out_stream():
+            # nothing on AE-7 Optical Out: with the mirror on it plays (Direct Mode doesn't
+            # silence it); off, optical is quiet anyway, and the mirror is the way to sound
+            if C.mirror_mix() or not self._mirroring():
+                return None
         live = pipewire.card_stream()
         rate = live[0] if live else pipewire.current_force_rate()
         return rate if C.optical_silent_direct(rate) else None
@@ -1497,8 +1502,8 @@ class PlaybackPage(Page):
         elif C.mirror_mix():
             self.optical_quality.setText("The card's mix")
             self.optical_quality_note.setText(
-                "Optical plays the card's mix after SBX and the EQ, while nothing plays to "
-                + C.for_card("AE-9 Optical Out. ") + MIRROR_MIX_NOTE)
+                "Optical plays the card's mix while nothing plays to "
+                + C.for_card("AE-9 Optical Out: see \"Optical out plays\" below."))
         else:
             if live:
                 ch = {1: "mono", 2: "stereo", 6: "5.1"}.get(live[1], f"{live[1]} ch")
@@ -1517,14 +1522,17 @@ class PlaybackPage(Page):
             self.optical_lbl.setText("On — silent right now")
             self.optical_note.setText(C.for_card(
                 f"Silent while Direct Mode plays {held / 1000:g} kHz: the AE-9's optical "
-                "transmitter feeds its DAC then. Other rates, or Direct Mode off, bring it back."))
+                "transmitter feeds its DAC then. Other rates, or Direct Mode off, bring it back"
+                + (" (or stop the app playing to AE-9 Optical Out: the mirror plays then)."
+                   if C.mirror_mix() and self._mirroring() else ".")))
             self.optical_note.setStyleSheet(f"color:{T.DANGER};")
             return
         if on and sep:
             self.optical_lbl.setText("On — playing its own stream")
             self.optical_note.setText(
                 C.for_card("An app plays to AE-9 Optical Out. When it stops, optical ")
-                + ("goes back to mirroring the main output." if self._mirroring()
+                + ("goes back to the card's mix." if self._mirroring() and C.mirror_mix() else
+                   "goes back to mirroring the main output." if self._mirroring()
                    else f"goes quiet ({self._mirror_off()})."))
             self.optical_note.setStyleSheet("")
             return
@@ -1545,7 +1553,8 @@ class PlaybackPage(Page):
             self.optical_note.setStyleSheet(f"color:{T.DANGER};")
         elif on and C.mirror_mix():
             self.optical_lbl.setText("On — the card's mix")
-            self.optical_note.setText("Plays the card's mix, with SBX and the EQ. " + MIRROR_MIX_NOTE)
+            self.optical_note.setText("Plays the card's mix: SBX and the EQ are on it with Direct "
+                                      "Mode off.")
             self.optical_note.setStyleSheet("")
         else:
             self.optical_lbl.setText("On — same as the main output" if on else "Off")
@@ -1586,8 +1595,8 @@ OPTICAL_TIP = ("Optical (S/PDIF) out plays what the main output plays, so you ca
 
 
 
-MIRROR_MIX_NOTE = ("Experimental: tested at 44.1 and 48 kHz. After a suspend, if optical "
-                   "stays silent, switch the mirror off and on.")
+MIRROR_MIX_NOTE = ("Experimental: tested at 44.1 and 48 kHz. For now, if optical stays "
+                   "silent after sleep, set \"Optical out plays\" to \"Its own output\" and back.")
 
 
 def optical_tip():
@@ -1599,8 +1608,9 @@ def optical_tip():
         f"there get the jack, 44.1–{optical_top_khz()} kHz, 16 or 24-bit stereo, bit for bit, "
         "without the DSP. Set the level on your receiver.\n\n"
         + ("From driver 0.14.1 a mirror switch (off by default) has optical play the card's "
-           "mix while no app plays to it: after SBX and the EQ, as Creative's \"Play stereo mix "
-           "to digital output\" does. " + MIRROR_MIX_NOTE + "\n\n"
+           "mix while no app plays to it, as Creative's \"Play stereo mix to digital output\" "
+           "does: SBX and the EQ are on it with Direct Mode off (what it carries in Direct Mode "
+           "isn't known yet). " + MIRROR_MIX_NOTE + "\n\n"
            if C.live_has(C.OPTICAL_MIRROR) else
            "With driver 0.14.0 it doesn't copy the main output: optical is quiet unless an app "
            "plays to it (or \"Main output with effects\" is picked below).\n\n")
