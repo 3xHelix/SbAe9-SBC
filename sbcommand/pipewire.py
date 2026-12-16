@@ -118,8 +118,11 @@ def dump():
 
 def _is_ae9(props):
     """A node of the managed card. With one card that's any of ours (as
-    before); with two, only the picked one's (sbae9kit's is_our_card)."""
-    return ae9.is_our_card(props, C.board() if len(C.cards()) > 1 else None)
+    before); with two, only the picked one's (sbae9kit's is_our_card). A
+    card on the kernel's ca0132 driver is always named: its nodes are
+    snd_hda_intel's, which count only for that card (kit 0.7.1)."""
+    many = len(C.cards()) > 1 or not C.on_our_driver()
+    return ae9.is_our_card(props, C.board() if many else None)
 
 
 # The AE-9's extra capture devices (optical in, What U Hear): each its own

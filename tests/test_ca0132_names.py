@@ -11,7 +11,8 @@ from unittest import mock
 import support as S
 from sbae9kit import testing as kt
 from sbae9kit.testing.ca0132 import FakeCa0132Mixer, controls
-from sbcommand import alsa, card as C, config
+from sbcommand import alsa, card as C, config, pipewire
+from sbae9kit.testing import ca0132 as kc
 
 
 class Ca0132Case(S.AppTestCase):
@@ -178,6 +179,41 @@ class AE9ValuesUnchangedTest(S.AppTestCase):
         self.assertEqual(self.mixer.get(C.MIC), 66)
         card.set_eq_db([0, -12] + [0] * 9)
         self.assertEqual(self.mixer.get(C.eq_band("31Hz")), 0)
+
+
+def _props(objs):
+    return {o["info"]["props"].get("node.name") or "device": o["info"]["props"] for o in objs}
+
+
+class PipeWireNodesTest(Ca0132Case):
+    """The card's own nodes count (snd_hda_intel's, kit 0.7.1); HDMI ones on
+    the same driver, or the same card id, never do."""
+
+    def objs(self, **kw):
+        b = C.board()
+        return _props(kc.pw_objects(index=b.index, card_id=b.id, **kw))
+
+    def test_its_nodes_count(self):
+        for name, props in self.objs(digital=True).items():
+            with self.subTest(name):
+                self.assertTrue(pipewire._is_ae9(props))
+
+    def test_hdmi_never(self):
+        b = C.board()
+        for props in (_props(kc.hdmi_objects(index=0, card_id="HDMI")).values(),
+                      _props(kc.hdmi_objects(index=b.index, card_id=b.id)).values()):
+            for p in props:
+                self.assertFalse(pipewire._is_ae9(p))
+
+
+class AE9IgnoresCa0132NodesTest(S.AppTestCase):
+    """An AE-9 machine: a ca0132 card's nodes (ignored without the opt-in)
+    never count as the AE-9's, as before."""
+
+    def test_not_ours(self):
+        for name, props in _props(kc.pw_objects(index=3, card_id="Creative")).items():
+            with self.subTest(name):
+                self.assertFalse(pipewire._is_ae9(props))
 
 class Recon3DiTest(Ca0132Case):
     model = "r3di"
