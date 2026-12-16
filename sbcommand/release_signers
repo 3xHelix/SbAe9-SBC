@@ -1,0 +1,6 @@
+# SbAe9-SBC's release key, in ssh-keygen's allowed_signers format. Update now
+# installs only a release whose tarball's .sig checks against this key.
+# To check a download by hand:
+#   ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
+#     -n sbae9-sbc-release -s SbAe9-SBC-X.Y.Z.tar.gz.sig < SbAe9-SBC-X.Y.Z.tar.gz
+sbae9-sbc-release namespaces="sbae9-sbc-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMaOsaXC/zsUkJjzVabbbasET2QwQPOg+C6QtgedDxC0

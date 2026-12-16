@@ -974,12 +974,15 @@ class MainWindow(QMainWindow):
     def show_update(self, release):
         """The "new version" window, one at a time."""
         dlg = self._update_dlg
-        if dlg is not None and dlg.isVisible() and dlg.release.version == release.version:
+        if dlg is not None and dlg.isVisible() and (
+                dlg.release.version == release.version or self.ctx.updates.installing):
+            # the same one, or one mid-install (it can't close): show that one
             dlg.raise_()
             dlg.activateWindow()
             return dlg
         if dlg is not None:
             dlg.close()
+            dlg.deleteLater()       # and its link to the updater's signals
         self._update_dlg = dlg = update_ui.UpdateDialog(self.ctx, release, self)
         dlg.open()
         return dlg

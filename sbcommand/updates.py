@@ -36,6 +36,14 @@ DAY = 24 * 3600
 MAX_DOWNLOAD = 50 * 1024 * 1024
 TIMEOUT = 20
 
+# Release signing: each release's tarball has a .sig made with the release key
+# (ssh-keygen -Y sign -n SIGN_NAMESPACE). Its public half ships with the app in
+# release_signers (ssh-keygen's allowed_signers format), and Update now
+# installs nothing whose signature doesn't check against it.
+SIGN_NAMESPACE = "sbae9-sbc-release"
+SIGNER = "sbae9-sbc-release"
+SIGNERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "release_signers")
+
 # where the app runs from: the installed copy, a git clone, or anything else
 APP_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USER_INSTALL = os.path.expanduser("~/.local/share/sbae9-sbc")
@@ -48,12 +56,18 @@ class UpdateError(Exception):
 class Release:
     """The latest release, from GitHub's answer."""
 
-    def __init__(self, version, notes, page, tarball_url, sha_url):
+    def __init__(self, version, notes, page, tarball_url, sha_url, sig_url=None):
         self.version = version
         self.notes = notes
         self.page = page
         self.tarball_url = tarball_url
         self.sha_url = sha_url
+        self.sig_url = sig_url
+
+    @property
+    def installable(self):
+        """Has everything Update now needs: the tarball, its checksum and its signature."""
+        return bool(self.tarball_url and self.sha_url and self.sig_url)
 
     @property
     def driver(self):
@@ -85,12 +99,12 @@ def parse_release(data):
     want = f"SbAe9-SBC-{version}.tar.gz"
     urls = {a.get("name"): a.get("browser_download_url") for a in data.get("assets") or []
             if isinstance(a, dict)}
-    tarball, sha = urls.get(want), urls.get(want + ".sha256")
-    for u in (tarball, sha):
+    tarball, sha, sig = urls.get(want), urls.get(want + ".sha256"), urls.get(want + ".sig")
+    for u in (tarball, sha, sig):
         if u is not None and not str(u).startswith(DOWNLOAD_PREFIX):
-            tarball = sha = None          # only this repo's own downloads
+            tarball = sha = sig = None    # only this repo's own downloads
     return Release(version, str(data.get("body") or ""), str(data.get("html_url") or RELEASES_PAGE),
-                   tarball, sha)
+                   tarball, sha, sig)
 
 
 def _get(url, limit=MAX_DOWNLOAD, accept=None):
@@ -173,12 +187,46 @@ def sweep(work_dir=None, older=DAY, now=None):
             pass
 
 
+def has_release_key(signers=None):
+    """This copy ships the release key (a key line in release_signers)."""
+    try:
+        with open(signers or SIGNERS_FILE) as f:
+            return any(ln.strip() and not ln.lstrip().startswith("#") for ln in f)
+    except OSError:
+        return False
+
+
+def verify_signature(path, sig_path, run, signers=None):
+    """UpdateError unless `sig_path` is the release key's signature of `path`."""
+    signers = signers or SIGNERS_FILE
+    if not has_release_key(signers):
+        raise UpdateError("This copy of the app has no release key to check updates with. "
+                          "Update from the Release page instead.")
+    exe = shutil.which("ssh-keygen")
+    if not exe:
+        raise UpdateError("Checking the release's signature needs ssh-keygen (OpenSSH, e.g. the "
+                          "openssh or openssh-clients package). Install it, or update from the "
+                          "Release page.")
+    try:
+        with open(path, "rb") as f:
+            r = run([exe, "-Y", "verify", "-f", signers, "-I", SIGNER, "-n", SIGN_NAMESPACE,
+                     "-s", sig_path], stdin=f, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise UpdateError(f"The release's signature couldn't be checked ({e}).") from e
+    if r.returncode != 0:
+        raise UpdateError("The download's signature doesn't match the release key, "
+                          "so it wasn't installed.")
+
+
 def install(release, get=None, run=None, work_dir=None):
     """Download, check and install `release` for this user. Returns the
     installer's last lines; raises UpdateError (the app as it was) on any
     failure."""
     if not (release.tarball_url and release.sha_url):
         raise UpdateError("This release has no download to install from.")
+    if not release.sig_url:
+        raise UpdateError("This release isn't signed, so it can't be installed from here. "
+                          "Update from the Release page instead.")
     get = get or _get
     run = run or subprocess.run
     work = tempfile.mkdtemp(prefix="update-", dir=work_dir or config.cache_dir())
@@ -191,6 +239,10 @@ def install(release, get=None, run=None, work_dir=None):
         path = os.path.join(work, "release.tar.gz")
         with open(path, "wb") as f:
             f.write(tar)
+        sig_path = os.path.join(work, "release.tar.gz.sig")
+        with open(sig_path, "wb") as f:
+            f.write(get(release.sig_url, 16384))
+        verify_signature(path, sig_path, run)
         try:
             top = _unpack(path, os.path.join(work, "src"))
         except (tarfile.TarError, OSError) as e:
@@ -297,7 +349,6 @@ class Updater(QObject):
         self.error = error
         if release is not None:
             self.latest = release
-            self.settings["update_seen"] = release.version
         self.state_changed.emit()
         if error:
             self.failed.emit(error, manual)

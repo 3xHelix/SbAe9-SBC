@@ -77,7 +77,6 @@ DEFAULTS = {
     "update_check": None,    # check GitHub daily for a new version: None = not asked yet, True / False
     "update_last": 0,        # when it last checked (seconds since 1970)
     "update_skip": "",       # a version the user said to skip
-    "update_seen": "",       # the latest version the last check found
     "peq_bands": [],         # "Make custom profile" > Parametric EQ's bands, kept between uses
 }
 # (and "cards", written only once another card has a setting: per-card

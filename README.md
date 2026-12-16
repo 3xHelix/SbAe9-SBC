@@ -321,10 +321,22 @@ nothing about you or your card is sent.
 
 When a newer version is out, a window shows its notes and the driver version
 it pairs with (with a warning if your loaded driver is older). **Update now**
-downloads the release, checks it against its `.sha256`, and runs its
-`install.sh` for you, as a manual install does (no password); then restart
-the app. Running from a git clone, update with `git pull` and `./install.sh`
-instead.
+downloads the release, checks it against its `.sha256` and its signature,
+and runs its `install.sh` for you, as a manual install does (no password);
+then restart the app. Running from a git clone, update with `git pull` and
+`./install.sh` instead.
+
+Releases are signed with the project's release key, an SSH key used only
+for this. Its public half ships with the app in `sbcommand/release_signers`.
+Update now installs nothing whose signature doesn't check against it, and a
+release without a signature can only be installed by hand. Checking needs
+`ssh-keygen` (OpenSSH), which most systems have. To check a download
+yourself:
+
+```sh
+ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
+  -n sbae9-sbc-release -s SbAe9-SBC-X.Y.Z.tar.gz.sig < SbAe9-SBC-X.Y.Z.tar.gz
+```
 
 ---
 

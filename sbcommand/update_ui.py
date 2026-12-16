@@ -21,6 +21,17 @@ def kind_hint(kind):
     return ""
 
 
+def sign_hint(release):
+    """Why a copy install.sh made can't take this release with Update now, or ""."""
+    if not release.installable:
+        return ("This release isn't signed with the release key, so Update now can't install it. "
+                "Get it from the Release page.")
+    if not updates.has_release_key():
+        return ("This copy has no release key to check updates with. "
+                "Get this one from the Release page.")
+    return ""
+
+
 class UpdateDialog(QDialog):
     def __init__(self, ctx, release, parent=None, kind=None):
         super().__init__(parent)
@@ -28,6 +39,7 @@ class UpdateDialog(QDialog):
         self.release = release
         self.kind = kind or updates.install_kind()
         self._done = False
+        self._mine = False      # this window started the install
         self.setWindowTitle("A new version is out")
         self.setMinimumWidth(560)
         v = QVBoxLayout(self)
@@ -48,7 +60,7 @@ class UpdateDialog(QDialog):
         notes.setMarkdown(release.notes or "No release notes.")
         notes.setMinimumHeight(240)
         v.addWidget(notes, 1)
-        hint = kind_hint(self.kind)
+        hint = kind_hint(self.kind) or (sign_hint(release) if self.kind == "user" else "")
         if hint:
             v.addWidget(label(hint, "hint", wrap=True))
         self.status = label("", "muted", wrap=True)
@@ -69,10 +81,11 @@ class UpdateDialog(QDialog):
         row.addWidget(self.later_btn)
         self.update_btn = QPushButton("Update now")
         self.update_btn.setObjectName("accentButton")
-        self.update_btn.setToolTip("Downloads the release, checks it against its checksum and "
-                                   "installs it for you, as install.sh does (no password)")
+        self.update_btn.setToolTip("Downloads the release, checks its checksum and its signature "
+                                   "(the release key), and installs it for you, as install.sh does "
+                                   "(no password)")
         self.update_btn.clicked.connect(self._update)
-        self.update_btn.setVisible(self.kind == "user" and bool(release.tarball_url and release.sha_url))
+        self.update_btn.setVisible(self.kind == "user" and not sign_hint(release))
         row.addWidget(self.update_btn)
         v.addLayout(row)
         ctx.updates.installed.connect(self._installed)
@@ -85,12 +98,19 @@ class UpdateDialog(QDialog):
         if self._done:
             self.ctx.restart_requested.emit()
             return
+        if self.ctx.updates.installing:
+            self._say("Another update is installing. Try again when it's done.")
+            return
+        self._mine = True
         self._say("Downloading and installing…")
         for b in (self.update_btn, self.skip_btn, self.later_btn):
             b.setEnabled(False)
         self.ctx.updates.install(self.release)
 
     def _installed(self, ok, message):
+        if not self._mine:          # another window's install
+            return
+        self._mine = False
         for b in (self.update_btn, self.skip_btn, self.later_btn):
             b.setEnabled(True)
         if ok:

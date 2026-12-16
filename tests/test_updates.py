@@ -20,15 +20,33 @@ import support as S
 from sbcommand import __version__, pages, update_ui, updates
 
 DL = updates.DOWNLOAD_PREFIX
+KEY_LINE = 'sbae9-sbc-release namespaces="sbae9-sbc-release" ssh-ed25519 AAAAtest\n'
+
+
+def setUpModule():
+    """A release key for the tests (the real file may have none yet), and an
+    ssh-keygen that's "installed": the fake run() answers for it."""
+    d = tempfile.mkdtemp(dir=S._TMP)
+    signers = os.path.join(d, "release_signers")
+    with open(signers, "w") as f:
+        f.write("# test key\n" + KEY_LINE)
+    for p in (mock.patch.object(updates, "SIGNERS_FILE", signers),
+              mock.patch.object(updates.shutil, "which",
+                                lambda n: "/usr/bin/ssh-keygen" if n == "ssh-keygen" else None)):
+        p.start()
+        unittest.addModuleCleanup(p.stop)
 
 
 def api(version="99.0.0", prerelease=False, notes="Pairs with SbAe9-Drv v0.14.1\n\n- New things",
-        host=DL):
+        host=DL, signed=True):
     name = f"SbAe9-SBC-{version}.tar.gz"
+    assets = [{"name": name, "browser_download_url": f"{host}v{version}/{name}"},
+              {"name": name + ".sha256", "browser_download_url": f"{host}v{version}/{name}.sha256"}]
+    if signed:
+        assets.append({"name": name + ".sig", "browser_download_url": f"{host}v{version}/{name}.sig"})
     return {"tag_name": f"v{version}", "prerelease": prerelease, "draft": False, "body": notes,
             "html_url": f"https://github.com/{updates.REPO}/releases/tag/v{version}",
-            "assets": [{"name": name, "browser_download_url": f"{host}v{version}/{name}"},
-                       {"name": name + ".sha256", "browser_download_url": f"{host}v{version}/{name}.sha256"}]}
+            "assets": assets}
 
 
 def release(version="99.0.0", **kw):
@@ -81,6 +99,22 @@ class ReleaseTest(unittest.TestCase):
         r = release(host="https://example.com/")
         self.assertIsNone(r.tarball_url)
         self.assertIsNone(r.sha_url)
+        self.assertIsNone(r.sig_url)
+        self.assertFalse(r.installable)
+
+    def test_signed_and_unsigned(self):
+        self.assertTrue(release().sig_url.endswith("SbAe9-SBC-99.0.0.tar.gz.sig"))
+        self.assertTrue(release().installable)
+        self.assertFalse(release(signed=False).installable)
+
+    def test_release_key_file(self):
+        self.assertTrue(updates.has_release_key())
+        d = tempfile.mkdtemp(dir=S._TMP)
+        only_comments = os.path.join(d, "s")
+        with open(only_comments, "w") as f:
+            f.write("# no key yet\n\n")
+        self.assertFalse(updates.has_release_key(only_comments))
+        self.assertFalse(updates.has_release_key(os.path.join(d, "missing")))
 
     def test_driver_as_the_notes_word_it(self):
         notes = ("Pairs with\n[SbAe9-Drv v0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/"
@@ -134,32 +168,73 @@ class InstallTest(unittest.TestCase):
     def setUp(self):
         self.work = tempfile.mkdtemp()
         self.runs = []
+        self.verifies = []
 
     def tearDown(self):
         S.shutil.rmtree(self.work, True)
 
     def fake_get(self, tar, sha=None):
         sha = sha if sha is not None else hashlib.sha256(tar).hexdigest()
-        files = {"tar.gz": tar, "sha256": f"{sha}  SbAe9-SBC-99.0.0.tar.gz\n".encode()}
-        return lambda url, limit=0: files["sha256" if url.endswith(".sha256") else "tar.gz"]
+        files = {"tar.gz": tar, "sha256": f"{sha}  SbAe9-SBC-99.0.0.tar.gz\n".encode(),
+                 "sig": b"-----BEGIN SSH SIGNATURE-----\ntest\n-----END SSH SIGNATURE-----\n"}
+        return lambda url, limit=0: files[url.rsplit(".", 1)[-1] if url.endswith((".sha256", ".sig"))
+                                          else "tar.gz"]
 
-    def fake_run(self, code=0, out="Installed build.\n", err=""):
+    def fake_run(self, code=0, out="Installed build.\n", err="", sig_ok=True):
         def run(cmd, **kw):
+            if cmd[0].endswith("ssh-keygen"):
+                self.verifies.append((cmd, kw.get("stdin").read()))
+                return subprocess.CompletedProcess(cmd, 0 if sig_ok else 255, "", "")
             self.runs.append((cmd, kw.get("cwd")))
             return subprocess.CompletedProcess(cmd, code, out, err)
         return run
 
-    def install(self, tar, sha=None, code=0, err=""):
-        return updates.install(release(), get=self.fake_get(tar, sha), run=self.fake_run(code, err=err),
-                               work_dir=self.work)
+    def install(self, tar, sha=None, code=0, err="", sig_ok=True, r=None):
+        return updates.install(r or release(), get=self.fake_get(tar, sha),
+                               run=self.fake_run(code, err=err, sig_ok=sig_ok), work_dir=self.work)
 
     def test_installs_a_matching_download(self):
-        out = self.install(tarball())
+        tar = tarball()
+        out = self.install(tar)
         self.assertIn("Installed", out)
         (cmd, cwd), = self.runs
         self.assertEqual(cmd[0], "sh")
         self.assertTrue(cmd[1].endswith("SbAe9-SBC-99.0.0/install.sh"))
         self.assertEqual(os.listdir(self.work), [])      # cleaned up
+        (vcmd, signed), = self.verifies                  # the tarball itself was checked
+        self.assertEqual(signed, tar)
+        self.assertEqual(vcmd[1:3], ["-Y", "verify"])
+        self.assertEqual(vcmd[vcmd.index("-f") + 1], updates.SIGNERS_FILE)
+        self.assertEqual(vcmd[vcmd.index("-I") + 1], updates.SIGNER)
+        self.assertEqual(vcmd[vcmd.index("-n") + 1], updates.SIGN_NAMESPACE)
+
+    def test_bad_signature_not_installed(self):
+        with self.assertRaisesRegex(updates.UpdateError, "signature"):
+            self.install(tarball(), sig_ok=False)
+        self.assertEqual(self.runs, [])
+        self.assertEqual(os.listdir(self.work), [])
+
+    def test_unsigned_release_not_installed(self):
+        with self.assertRaisesRegex(updates.UpdateError, "isn't signed"):
+            self.install(tarball(), r=release(signed=False))
+        self.assertEqual(self.runs + self.verifies, [])
+
+    def test_no_release_key_not_installed(self):
+        with mock.patch.object(updates, "SIGNERS_FILE", os.path.join(self.work, "none")):
+            with self.assertRaisesRegex(updates.UpdateError, "no release key"):
+                self.install(tarball())
+        self.assertEqual(self.runs + self.verifies, [])
+
+    def test_no_ssh_keygen_not_installed(self):
+        with mock.patch.object(updates.shutil, "which", lambda n: None):
+            with self.assertRaisesRegex(updates.UpdateError, "ssh-keygen"):
+                self.install(tarball())
+        self.assertEqual(self.runs, [])
+
+    def test_checksum_checked_before_the_signature(self):
+        with self.assertRaisesRegex(updates.UpdateError, "checksum"):
+            self.install(tarball(), sha="0" * 64)
+        self.assertEqual(self.verifies, [])
 
     def test_checksum_mismatch_not_installed(self):
         with self.assertRaisesRegex(updates.UpdateError, "checksum"):
@@ -286,6 +361,27 @@ class WindowTest(UpdaterCase):
         self.assertEqual(self.dialogs(w), [])
 
 
+class OneWindowTest(UpdaterCase):
+    def test_newer_release_mid_install_keeps_the_window(self):
+        """It can't close mid-install: a newer release found then shows it, not a second."""
+        w = self.window()
+        first = w.show_update(release("99.0.0"))
+        self.updater.installing = True
+        try:
+            self.assertIs(w.show_update(release("99.0.1")), first)
+        finally:
+            self.updater.installing = False
+        self.assertEqual([d for d in w.findChildren(update_ui.UpdateDialog) if d.isVisible()], [first])
+
+    def test_a_replaced_window_goes(self):
+        w = self.window()
+        first = w.show_update(release("99.0.0"))
+        second = w.show_update(release("99.0.1"))
+        self.assertIsNot(second, first)
+        S.QCoreApplication.sendPostedEvents(None, S.QEvent.DeferredDelete)
+        self.assertEqual(w.findChildren(update_ui.UpdateDialog), [second])
+
+
 class DialogTest(UpdaterCase):
     def dialog(self, kind="user", r=None):
         return update_ui.UpdateDialog(self.ctx, r or release(), kind=kind)
@@ -302,6 +398,24 @@ class DialogTest(UpdaterCase):
         self.assertEqual(restarts, [1])
         self.assertEqual(self.installs, ["99.0.0"])
 
+    def test_only_its_own_install(self):
+        mine, other = self.dialog(), self.dialog(r=release("99.0.1"))
+        mine.update_btn.click()
+        self.assertIn("Updated to 99.0.0", mine.status.text())
+        self.assertNotIn("Updated", other.status.text())
+        self.assertEqual(other.update_btn.text(), "Update now")
+
+    def test_another_install_running(self):
+        d = self.dialog()
+        self.updater.installing = True
+        try:
+            d.update_btn.click()
+        finally:
+            self.updater.installing = False
+        self.assertIn("Another update is installing", d.status.text())
+        self.assertEqual(self.installs, [])
+        self.assertTrue(d.update_btn.isEnabled())
+
     def test_failed_update_can_retry(self):
         def boom(r):
             raise updates.UpdateError("The download doesn't match its checksum, so it wasn't installed.")
@@ -311,6 +425,20 @@ class DialogTest(UpdaterCase):
         self.assertEqual(d.update_btn.text(), "Try again")
         self.assertIn("checksum", d.status.text())
         self.assertTrue(d.update_btn.isEnabled())
+
+    def test_no_update_button_for_an_unsigned_release(self):
+        d = self.dialog(r=release(signed=False))
+        self.assertTrue(d.update_btn.isHidden())
+        texts = " ".join(x.text() for x in d.findChildren(QLabel))
+        self.assertIn("isn't signed", texts)
+        self.assertFalse(d.page_btn.isHidden())
+
+    def test_no_update_button_without_the_release_key(self):
+        with mock.patch.object(updates, "SIGNERS_FILE", os.path.join(S._TMP, "no-key")):
+            d = self.dialog()
+        self.assertTrue(d.update_btn.isHidden())
+        texts = " ".join(x.text() for x in d.findChildren(QLabel))
+        self.assertIn("no release key", texts)
 
     def test_no_update_button_for_a_clone_or_package(self):
         for kind in ("git", "other"):

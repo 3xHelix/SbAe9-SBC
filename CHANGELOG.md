@@ -16,6 +16,11 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 - The app, its panel widget and the optical out service start from a
   terminal with a Python virtualenv or conda env active: the launcher falls
   back to the system's python3 when the env's has no PySide6.
+- Signed releases: each release's tarball comes with a signature made with
+  the project's release key (an SSH key used only for this), and Update now
+  installs only a download whose signature checks against the key that
+  ships with the app. An unsigned release is shown, but can only be
+  installed by hand. Checking needs ssh-keygen (OpenSSH).
 - Update checks: on first start the app asks whether it may check GitHub
   once a day for a new version (it never goes online before a yes; Settings
   → Application → Updates turns it off). A newer stable release shows its
@@ -42,6 +47,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   - update checks only take plain x.y.z release tags;
   - download folders an update left behind (the app quit during it) are
     removed at the next start.
+  - a newer release found while an update installs shows in the same
+    window, not a second one that could report the other's result.
 - Kit 0.5.1: the kit says when the card is gone (unplugged, unbound, or
   torn down after a failure). The app lets go of it at once and opens it
   again when it's back, and no longer mistakes that for a card that stopped
