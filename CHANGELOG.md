@@ -30,6 +30,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 - Kit 0.4.8 (tests and notes only): the test fake follows driver 0.14.1,
   where the EQ works with SBX off; the kit copy check also refuses a draft
   copy or stray compiled files.
+- Kit 0.4.9: both of the AE-9's "Playback Channel Map" controls are kept
+  (the kit used to keep only the optical out's); the app reads the main
+  output's, as alsamixer does.
 
 ## 0.26.2 (2026-12-15)
 
