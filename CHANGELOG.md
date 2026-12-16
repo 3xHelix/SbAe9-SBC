@@ -27,6 +27,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   without a restart.
 - The (i) buttons' tooltips are worded for the card found, as their popups
   already were, even when the app started before the card was found.
+- Kit 0.4.7 (tests and notes only): the test fake follows driver 0.14.1,
+  where the EQ works with SBX off.
 
 ## 0.26.2 (2026-12-15)
 
