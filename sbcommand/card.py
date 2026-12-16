@@ -255,6 +255,52 @@ def eq_band(band):
 
 EQ_CONTROLS = [EQ_PREGAIN] + [eq_band(b) for b in EQ_BANDS]
 
+
+# The kernel's ca0132 driver names the same features its own way (route B).
+# The app keeps our names; AE9._name() turns them into these on a ca0132
+# card, and events come back under ours. None: our control has no ca0132
+# match even though a ca0132 control has its name (it means something else
+# there). Names not listed are looked up as they are, so a control only our
+# driver has is simply missing. Exact names from the kit's ca0132 fixture
+# (sbae9kit.testing.ca0132, from ca0132.c). Values aren't translated here:
+# where the ranges differ (Master, Capture, the EQ bands, the crossover) that
+# comes next.
+CA0132_NAMES = {
+    SBX: "Enable OutFX Playback Switch",
+    SV_MODE: "FX: Smart Volume Setting",
+    EQ_ON: "FX: Equalizer Playback Switch",
+    EQ_PRESET: "FX: Equalizer Preset Switch",
+    OUTPUT: "Output Select",
+    SPEAKER_CFG: "Surround Channel Config",
+    HP_GAIN: "AE-5: Headphone Gain",
+    DAC_FILTER: "AE-5: Sound Filter",
+    INPUT_SELECT: "Input Source",
+    BASS_REDIRECT: "Bass Redirection",
+    BASS_XOVER: "Bass Redirection Crossover",
+    VC: "Enable InFX Capture Switch",
+    VC_AEC: "FX: Echo Cancellation Capture Switch",
+    VC_NR: "FX: Noise Reduction Capture Switch",
+    VC_SVM: "FX: Mic SVM Capture Switch",
+    VC_MORPH: "VoiceFX Capture Switch",
+    # ca0132's is the S/PDIF PCM's channel status (device 1), not our
+    # separate optical PCM 4's: the passthrough repair isn't for it
+    OPTICAL_IEC958: None,
+}
+for _e, _theirs in (("Surround", "Surround"), ("Crystalizer", "Crystalizer"),
+                    ("Bass", "X-Bass"), ("Smart Volume", "Smart Volume"),
+                    ("Dialog Plus", "Dialog Plus")):
+    CA0132_NAMES[fx_switch(_e)] = f"FX: {_theirs} Playback Switch"
+    CA0132_NAMES[fx_level(_e)] = f"FX: {_theirs} Playback Volume"
+for _i, _b in enumerate(EQ_BANDS):
+    CA0132_NAMES[eq_band(_b)] = f"EQ Band{_i} Playback Volume"
+# ca0132's name -> ours, for events
+CA0132_OURS = {v: k for k, v in CA0132_NAMES.items() if v}
+# enum items worded differently, ca0132's -> ours (same order)
+CA0132_ITEMS = {
+    OUTPUT: {"Headphone": "Headphones"},
+    INPUT_SELECT: {"Line In": "Line-In"},
+}
+
 MODULE_PARAMS = ae9.MODULE_PARAMS
 
 
@@ -543,7 +589,7 @@ class AE9(QObject):
                     self._lost()
                     return
                 if c:
-                    self.info_changed.emit(c.name)
+                    self.info_changed.emit(self._ours(c.name))
                 continue
             if mask & alsa.EVENT_MASK_ADD:
                 try:
@@ -565,21 +611,37 @@ class AE9(QObject):
                         return
             if mask & (alsa.EVENT_MASK_INFO | alsa.EVENT_MASK_ADD):
                 # a new control can show a row (Line-In, NR level): pages re-check
-                self.info_changed.emit(c.name)
+                self.info_changed.emit(self._ours(c.name))
             if mask & alsa.EVENT_MASK_VALUE:
                 if c.name == CARD_ANSWERING and not self._card_answering():
                     self._stopped_answering()
                     return
-                self.changed.emit(c.name)
+                self.changed.emit(self._ours(c.name))
 
     # --- generic access ----------------------------------------------------------
     def _name(self, name):
-        """The control's name on this driver: `name`, or an older name for it."""
+        """The control's name on this driver: `name`, or an older name for it;
+        on a ca0132 card, that driver's name for it (CA0132_NAMES)."""
+        if name in CA0132_NAMES and not on_our_driver():
+            return CA0132_NAMES[name] or ""
         if self.mixer and not self.mixer.has(name):
             for old in ALIASES.get(name, ()):
                 if self.mixer.has(old):
                     return old
         return name
+
+    def _ours(self, name):
+        """A control's name in events: ours for a ca0132 one (CA0132_OURS)."""
+        if name in CA0132_OURS and not on_our_driver():
+            return CA0132_OURS[name]
+        return name
+
+    def _items_ours(self, name, items):
+        """A ca0132 enum's items in our words (CA0132_ITEMS)."""
+        words = CA0132_ITEMS.get(name)
+        if not words or on_our_driver():
+            return list(items)
+        return [words.get(i, i) for i in items]
 
     def has(self, name):
         return bool(self.mixer and self.mixer.has(self._name(name)))
@@ -595,12 +657,12 @@ class AE9(QObject):
             return default
 
     def set(self, name, value, force=False):
-        name = self._name(name)
+        ours, name = name, self._name(name)
         if not self.has(name):
             return False
         try:
             if isinstance(value, str):
-                value = self.mixer.controls[name].items.index(value)
+                value = self._items_ours(ours, self.mixer.controls[name].items).index(value)
             if not force and self.mixer.get(name) == value:
                 return True
             self.mixer.set(name, value)
@@ -676,14 +738,14 @@ class AE9(QObject):
 
     def items(self, name):
         c = self.control(name)
-        return list(c.items) if c else []
+        return self._items_ours(name, c.items) if c else []
 
     def get_item(self, name):
         c = self.control(name)
         v = self.get(name)
         if c is None or v is None or v >= len(c.items):
             return None
-        return c.items[v]
+        return self._items_ours(name, c.items)[v]
 
     def inactive(self, name):
         c = self.control(name)
