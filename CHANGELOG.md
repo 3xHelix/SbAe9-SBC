@@ -49,6 +49,7 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
     removed at the next start.
   - a newer release found while an update installs shows in the same
     window, not a second one that could report the other's result.
+- Kit 0.6.0 (tests only): the kit's default test card is the realistic one.
 - Kit 0.5.1: the kit says when the card is gone (unplugged, unbound, or
   torn down after a failure). The app lets go of it at once and opens it
   again when it's back, and no longer mistakes that for a card that stopped
