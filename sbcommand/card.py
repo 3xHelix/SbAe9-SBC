@@ -764,6 +764,8 @@ def direct_on(card, default=True):
     is for no card at all."""
     if not card.present:
         return default
+    if not on_our_driver():
+        return False          # the kernel's ca0132: DSP only, no Direct Mode
     if not card.has(DIRECT):
         return is_ae9()
     return bool(card.get(DIRECT, True))
@@ -772,8 +774,12 @@ def direct_on(card, default=True):
 def no_direct(card):
     """A card that plays through the DSP only: an AE-7 without the Direct
     Mode Switch (no ae7=4). Never the AE-9: its old drivers' missing switch
-    reads as Direct Mode, as before."""
-    return card.present and not card.has(DIRECT) and not is_ae9()
+    reads as Direct Mode, as before. Every card on the kernel's ca0132."""
+    if not card.present:
+        return False
+    if not on_our_driver():
+        return True
+    return not card.has(DIRECT) and not is_ae9()
 
 
 def dsp_waiting_rate(card, live):
@@ -903,6 +909,29 @@ def feature(name, default=None):
     return model().features.get(name, default)
 
 
+# The driver a card runs on. "ae": ours (snd-hda-codec-creative-ae9), the
+# AE-9 and the AE-7. "ca0132": the kernel's own (the Z, ZxR, R3D, AE-5 and
+# others): DSP only, no Direct Mode, none of our driver's options. The kit
+# names it on the Card or its Model (`driver`); until it does, every card
+# is ours, so the AE-9 and AE-7 work as before.
+DRIVER_AE = "ae"
+DRIVER_CA0132 = "ca0132"
+CA0132_MODULE = "/sys/module/snd_hda_codec_ca0132"
+
+
+def driver_family():
+    """The managed card's driver: DRIVER_AE (also with no card, or when the
+    kit doesn't say) or DRIVER_CA0132."""
+    b = board()
+    fam = getattr(b, "driver", None) or getattr(model(), "driver", None)
+    return fam if fam in (DRIVER_AE, DRIVER_CA0132) else DRIVER_AE
+
+
+def on_our_driver():
+    """The managed card runs on our driver (or no card is found)."""
+    return driver_family() == DRIVER_AE
+
+
 def is_ae9():
     """The managed card is an AE-9 (or none is found: worded as the AE-9).
     For the AE-9's own texts and warnings, and to keep its behaviour as is."""
@@ -994,12 +1023,29 @@ def card_listed(card_id=None):
 
 
 def driver_loaded():
-    """The AE-9 driver module is loaded (the card can still be missing)."""
-    return os.path.isdir(ae9.MODULE)
+    """The managed card's driver module is loaded (the card can still be
+    missing): ours, or the kernel's ca0132 for a card on it."""
+    return _module_loaded(ae9.MODULE if on_our_driver() else CA0132_MODULE)
+
+
+def _module_loaded(path):
+    return os.path.isdir(path)
+
+
+def _param(name):
+    """Our driver's option, read from /sys (the tests' fake replaces this)."""
+    return ae9.module_param(name)
+
+
+def _version():
+    """Our driver's loaded version (the tests' fake replaces this)."""
+    return ae9.module_version()
 
 
 def module_param(name):
-    return ae9.module_param(name)
+    """Our driver's option `name` (a string from /sys); None when the managed
+    card isn't on our driver: its options belong to other cards then."""
+    return _param(name) if on_our_driver() else None
 
 
 # Native DSD64 (driver 0.12.14+, its pcm_dsd option; off by default on
@@ -1058,11 +1104,20 @@ def has_capture_pcm(device, card_id=None):
 
 
 def module_version():
-    return ae9.module_version()
+    """Our driver's version, for the managed card; None when the card isn't
+    on our driver (our version numbers mean nothing there)."""
+    return _version() if on_our_driver() else None
+
+
+def installed_driver_version():
+    """Our driver's loaded version whatever card is managed: the update
+    dialog's (it's about our driver package, not the card)."""
+    return _version()
 
 
 def driver_at_least(*want):
-    """True if the loaded driver's version is want (e.g. 0, 7, 0) or newer."""
+    """True if the loaded driver's version is want (e.g. 0, 7, 0) or newer.
+    False for a card that isn't on our driver."""
     return ae9.driver_at_least(*want, version=module_version() or "")
 
 

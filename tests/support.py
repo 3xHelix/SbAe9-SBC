@@ -282,15 +282,15 @@ REAL_PROBES = (pipewire.has_option, pipewire.wireplumber_version)
 pipewire.has_option = lambda tool, opt: TOOLS["raw"] if opt == "--raw" else True
 pipewire.wireplumber_version = lambda: TOOLS["wp"]
 C.HP_DIRS = (os.path.join(_TMP, "firmware"),)   # headphone curves; tests add them
-C.module_param = lambda name: PARAMS.get(name)
+C._param = lambda name: PARAMS.get(name)
 # the driver's "Card Model" per ALSA card number (0.13.0+); empty: an older driver
 CARD_MODELS = kit_testing.fake_card_models()
 # PCI devices (an AE-7 the driver doesn't run): a temp tree, never the machine's
-C.module_version = lambda: PARAMS.get("version")
+C._version = lambda: PARAMS.get("version")
 DSP_PATH = {"ready": True}      # the kernel log: a playback ran in DSP mode since boot
 C.dsp_path_ready = lambda: DSP_PATH["ready"]
 DRIVER = {"loaded": True, "listed": True}   # /sys/module/snd_hda_codec_creative_ae9, /proc/asound/AE9
-C.driver_loaded = lambda: DRIVER["loaded"]
+C._module_loaded = lambda path: DRIVER["loaded"]
 C.card_listed = lambda card_id="AE9": DRIVER["listed"]
 C.reload_tool = lambda: "/usr/bin/ae9-reload" if DRIVER["reload_tool"] else None
 # ae9-reload's notice (driver 0.12.13): a temp file, never the real runtime dir

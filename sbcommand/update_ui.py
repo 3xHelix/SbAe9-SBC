@@ -46,7 +46,7 @@ class UpdateDialog(QDialog):
         v.setSpacing(10)
         v.addWidget(label(f"Sound Blaster Command {release.version} is out. "
                           f"You have {__version__}.", "sectionTitle", wrap=True))
-        loaded = C.module_version()
+        loaded = C.installed_driver_version()
         self.driver_note = None
         if release.driver:
             v.addWidget(label(f"It pairs with driver SbAe9-Drv v{release.driver}.", "muted", wrap=True))
