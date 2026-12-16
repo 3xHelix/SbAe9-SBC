@@ -239,6 +239,8 @@ class MonitorWithVoiceClarityFixedTest(MonitorWithVoiceClarityTest):
 
 
 class VirtualizationTest(S.AppTestCase):
+    live = True     # the Playback page on the realistic fake card
+
     def setUp(self):
         super().setUp()
         self.mixer.add_bool(C.HP_VIRT, True)

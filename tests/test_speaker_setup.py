@@ -8,7 +8,7 @@ from sbcommand import card as C, pages
 from sbae9kit import mixer as alsa
 
 
-class SpeakerSetupTest(S.AppTestCase):
+class SpeakerSetupCase(S.AppTestCase):
     def add_controls(self, old_gain=False):
         """The driver's speaker-setup controls (raw values are Hz, dB and cm)."""
         m = self.mixer
@@ -34,10 +34,9 @@ class SpeakerSetupTest(S.AppTestCase):
         pg.refresh()
         return pg.setup
 
-    def test_older_driver_says_it_needs_a_newer_one(self):
-        st = self.setup_tab()
-        self.assertTrue(st.missing.isVisible())
-        self.assertFalse(st.box.isVisible())
+
+class SpeakerSetupTest(SpeakerSetupCase):
+    live = True     # the Playback page on the realistic fake card
 
     def test_greyed_in_direct_mode_with_a_way_out(self):
         self.add_controls()
@@ -50,6 +49,22 @@ class SpeakerSetupTest(S.AppTestCase):
         st.refresh()
         self.assertFalse(st.direct_banner.isVisible())
         self.assertTrue(st.box.isEnabled())
+
+    def test_follows_direct_mode_from_outside(self):
+        """The head-unit knob: the driver greys the controls out, and the tab
+        follows without a refresh."""
+        self.add_controls()
+        st = self.setup_tab()
+        self.assertTrue(st.box.isEnabled())
+        self.mixer.external(C.DIRECT, True)
+        S.process(50)
+        self.assertTrue(self.mixer.controls[C.BASS_REDIRECT].inactive)
+        self.assertFalse(st.box.isEnabled())
+        self.assertTrue(st.direct_banner.isVisible())
+        self.mixer.external(C.DIRECT, False)
+        S.process(50)
+        self.assertTrue(st.box.isEnabled())
+        self.assertFalse(st.direct_banner.isVisible())
 
     def test_greyed_when_the_driver_marks_it_inactive(self):
         self.add_controls()
@@ -78,21 +93,6 @@ class SpeakerSetupTest(S.AppTestCase):
         self.assertEqual(st.spk_type.currentText(), "Custom")
         st.sub_boost.setChecked(True)
         self.assertTrue(self.card(C.BASS_SUB_BOOST))
-
-    def test_sub_boost_on_driver_0_10_0s_int_control(self):
-        self.add_controls(old_gain=True)
-        self.mixer.external(C.BASS_REDIRECT, True)
-        st = self.setup_tab()
-        self.assertTrue(st.sub_boost.isVisible())
-        self.assertFalse(st.sub_boost.isChecked())
-        st.sub_boost.setChecked(True)
-        self.assertEqual(self.card(C.BASS_SUB_GAIN_OLD), C.SUB_BOOST_OLD_ON)
-        st.sub_boost.setChecked(False)
-        self.assertEqual(self.card(C.BASS_SUB_GAIN_OLD), 0)
-        self.mixer.external(C.BASS_SUB_GAIN_OLD, -3)    # set as dB before: any non-zero is on
-        S.process(20)
-        st.refresh()
-        self.assertTrue(st.sub_boost.isChecked())
 
     def test_no_sub_warns_that_redirect_thins_the_sound(self):
         self.add_controls()
@@ -144,6 +144,30 @@ class SpeakerSetupTest(S.AppTestCase):
         self.assertEqual(self.card(C.speaker_level("Front R")), 0)
         self.assertEqual(self.card(C.speaker_distance("Front R")), 0)
         self.assertEqual(st.rows["Front R"][3].value(), 0)
+
+
+class OlderDriverSpeakerSetupTest(SpeakerSetupCase):
+    """Older drivers, which lack controls the live card has: driver 0.6.8's snapshot."""
+
+    def test_older_driver_says_it_needs_a_newer_one(self):
+        st = self.setup_tab()
+        self.assertTrue(st.missing.isVisible())
+        self.assertFalse(st.box.isVisible())
+
+    def test_sub_boost_on_driver_0_10_0s_int_control(self):
+        self.add_controls(old_gain=True)
+        self.mixer.external(C.BASS_REDIRECT, True)
+        st = self.setup_tab()
+        self.assertTrue(st.sub_boost.isVisible())
+        self.assertFalse(st.sub_boost.isChecked())
+        st.sub_boost.setChecked(True)
+        self.assertEqual(self.card(C.BASS_SUB_GAIN_OLD), C.SUB_BOOST_OLD_ON)
+        st.sub_boost.setChecked(False)
+        self.assertEqual(self.card(C.BASS_SUB_GAIN_OLD), 0)
+        self.mixer.external(C.BASS_SUB_GAIN_OLD, -3)    # set as dB before: any non-zero is on
+        S.process(20)
+        st.refresh()
+        self.assertTrue(st.sub_boost.isChecked())
 
 
 if __name__ == "__main__":

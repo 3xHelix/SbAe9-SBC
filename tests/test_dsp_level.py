@@ -13,6 +13,8 @@ from sbcommand import card as C, ctl, pages
 
 
 class DspLouderTest(S.AppTestCase):
+    live = True     # the Playback page on the realistic fake card
+
     def setUp(self):
         super().setUp()
         self.asked = []

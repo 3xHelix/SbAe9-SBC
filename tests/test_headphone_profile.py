@@ -10,7 +10,7 @@ from sbcommand import card as C, pages
 MODELS = ["Off", "AKG M220", "Apple Earphone", "audio-technica ATH-M50", "Sound BlasterX P5"]
 
 
-class HeadphoneProfileTest(S.AppTestCase):
+class HeadphoneProfileCase(S.AppTestCase):
     def setUp(self):
         super().setUp()
         self.mixer.external(C.DIRECT, False)
@@ -30,8 +30,9 @@ class HeadphoneProfileTest(S.AppTestCase):
         pg.refresh()
         return pg
 
-    def test_hidden_on_older_drivers(self):
-        self.assertFalse(self.playback().hp_prof_row.isVisible())
+
+class HeadphoneProfileTest(HeadphoneProfileCase):
+    live = True     # the Playback page on the realistic fake card
 
     def test_lists_the_drivers_models_and_sets_one(self):
         self.add()
@@ -42,6 +43,19 @@ class HeadphoneProfileTest(S.AppTestCase):
         pg.hp_prof.activated.emit(3)
         self.assertEqual(self.card(C.HP_PROFILE), 3)
         self.assertFalse(pg.hp_prof_note.isVisible())
+
+    def test_follows_direct_mode_from_outside(self):
+        """The driver greys the picker out under Direct Mode; no refresh needed."""
+        self.add()
+        pg = self.playback()
+        self.assertTrue(pg.hp_prof.isEnabled())
+        self.mixer.external(C.DIRECT, True)
+        S.process(50)
+        self.assertTrue(self.mixer.controls[C.HP_PROFILE].inactive)
+        self.assertFalse(pg.hp_prof.isEnabled())
+        self.mixer.external(C.DIRECT, False)
+        S.process(50)
+        self.assertTrue(pg.hp_prof.isEnabled())
 
     def test_follows_changes_from_elsewhere(self):
         self.add()
@@ -198,6 +212,13 @@ class HeadphoneProfileTest(S.AppTestCase):
         self.assertEqual(self.mixer.writes, [(C.HP_PROFILE, 0)])
         S.wait_until(lambda: len(self.mixer.writes) > 1, 3)
         self.assertEqual(self.mixer.writes[-1], (C.HP_PROFILE, k))
+
+
+class OlderDriverHeadphoneProfileTest(HeadphoneProfileCase):
+    """Drivers without the picker: driver 0.6.8's snapshot."""
+
+    def test_hidden_on_older_drivers(self):
+        self.assertFalse(self.playback().hp_prof_row.isVisible())
 
 
 if __name__ == "__main__":
