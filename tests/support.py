@@ -242,9 +242,17 @@ alsa.card_longname = lambda idx: "Creative Labs Sound Blaster AE-9 (fake)"
 MIXER_SPEC = [None]
 
 
+# The AE-9 the fake starts as: driver 0.6.8's snapshot (the default), or with
+# AppTestCase.live the whole card as the driver has it today, following the
+# driver's Direct Mode / SBX / EQ rule (`eq_alone` False: the rule before 0.14).
+MIXER_LIVE = {"live": False, "eq_alone": True}
+
+
 class CardMixer(FakeMixer):
     def __init__(self, idx=0, spec=None):
-        super().__init__(idx, spec if spec is not None else MIXER_SPEC[0])
+        spec = spec if spec is not None else MIXER_SPEC[0]
+        super().__init__(idx, spec, live=MIXER_LIVE["live"] and spec is None,
+                         eq_alone=MIXER_LIVE["eq_alone"])
 
 
 def use_controls(name):
@@ -343,6 +351,7 @@ def reset():
     global PW
     PW.__init__()
     MIXER_SPEC[0] = None
+    MIXER_LIVE.update(live=False, eq_alone=True)
     C.select(None)
     sound_cards()
     PARAMS.clear()
@@ -390,10 +399,14 @@ def wait_until(pred, timeout=3.0):
 
 
 class AppTestCase(unittest.TestCase):
-    """Fresh fakes per test, plus a Context (the app's shared state)."""
+    """Fresh fakes per test, plus a Context (the app's shared state).
+    `live`: the realistic fake card (FakeMixer(live=True)) instead of the
+    0.6.8 snapshot."""
+    live = False
 
     def setUp(self):
         reset()
+        MIXER_LIVE["live"] = self.live
         self.setup_card()
         from sbcommand.window import Context
         self.ctx = Context()

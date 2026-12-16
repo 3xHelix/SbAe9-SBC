@@ -10,6 +10,8 @@ from sbcommand import card as C, pages, pipewire, profiles, theme
 
 
 class EqPresetTest(S.AppTestCase):
+    live = True     # the EQ page on the realistic fake card
+
     def listing(self, pg):
         out = []
         for i in range(pg.combo.count()):

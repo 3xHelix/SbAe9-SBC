@@ -12,14 +12,25 @@ BYPASSED = "so the EQ is bypassed"
 
 
 class EqPathTest(S.AppTestCase):
+    live = True     # the realistic fake: it greys the EQ out as the driver does
+
     def state(self, direct=False, sbx=False, scout=False, eq=True, eq_alone=True):
-        """The card as a driver leaves it. Flags as read from an AE-9 (eq_alone:
-        0.14's fx_eq_path) or as 0.13.1 and the AE-7 set them."""
-        for name, v in ((C.DIRECT, direct), (C.SBX, sbx), (C.SCOUT, scout), (C.EQ_ON, eq)):
-            if name in self.mixer.controls:
-                self.mixer.external(name, v)
-        path = not direct and (sbx or (eq_alone and not scout))
-        self.mixer.set_inactive(C.EQ_ON, not path)
+        """The card as a driver leaves it. On the live fake the driver's own
+        rule sets the EQ's flags (eq_alone: 0.14's fx_eq_path; False: 0.13.1's);
+        on a snapshot (the AE-7's) they're set here, as 0.13.1 and the AE-7 do."""
+        m = self.mixer
+        if m.driver_rules:
+            m.eq_alone = eq_alone
+        if C.DIRECT in m.controls:
+            m.external(C.DIRECT, False)     # SBX is locked while Direct Mode is on
+        for name, v in ((C.SBX, sbx), (C.SCOUT, scout), (C.EQ_ON, eq), (C.DIRECT, direct)):
+            if name in m.controls:
+                m.external(name, v)
+        if m.driver_rules:
+            m.apply_driver_rules()
+        else:
+            path = not direct and (sbx or (eq_alone and not scout))
+            m.set_inactive(C.EQ_ON, not path)
         S.process(20)
         pg = self.page(pages.EqPage)
         pg.refresh()
@@ -75,9 +86,21 @@ class EqPathTest(S.AppTestCase):
         self.assertFalse(self.ctx.card.dsp_active)
         self.assertTrue(self.ctx.card.eq_path)
 
+    def test_sbx_switched_off_in_the_app(self):
+        """The app turns SBX off: the driver keeps the EQ heard, the page follows."""
+        if not self.mixer.driver_rules:
+            self.skipTest("needs the live fake's driver rule")
+        pg = self.state(sbx=True)
+        self.ctx.card.set(C.SBX, False)
+        S.process(50)
+        pg.refresh()
+        self.check(pg, True, None)
+        self.assertFalse(self.mixer.controls[C.EQ_ON].inactive)
+
 
 class AE7Eq014Test(EqPathTest):
     """The AE-7 on driver 0.14.0: the EQ is heard with SBX off, as on the AE-9."""
+    live = False
 
     def setup_card(self):
         S.sound_cards(kt.AE7_CARD)
@@ -90,6 +113,7 @@ class AE7Eq014Test(EqPathTest):
 
 class AE7EqPathTest(EqPathTest):
     """The AE-7 before driver 0.14.0 marks the EQ inactive with SBX off."""
+    live = False
 
     def setup_card(self):
         S.sound_cards(kt.AE7_CARD)
