@@ -19,10 +19,11 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
 
 from . import __version__
 from . import card as C
-from . import config, encoder, icons, pipewire, profiles
+from . import config, encoder, icons, peq, pipewire, profiles
 from . import theme as T
 from .widgets import (TabBar, Dial, EffectControl, EqGraph, LevelBar, PaletteCard, ProfileCarousel, Segmented,
                       SpeakerDiagram, Throttle, ToggleSwitch, VolumeRow, label)
+from .peq_ui import PeqEditor
 
 
 def tool(icon_name, tip, size=24):
@@ -1239,7 +1240,7 @@ class PlaybackPage(Page):
             box.setTextInteractionFlags(Qt.TextSelectableByMouse)
             box.exec()
             return
-        dlg = HpProfileDialog(self)
+        dlg = HpProfileDialog(self, self.ctx.settings)
         if dlg.exec() and dlg.installed:
             self._reload_hp_slot(dlg.installed)
 
@@ -1651,17 +1652,29 @@ def short_name(node, fallback):
 
 
 class HpProfileDialog(QDialog):
-    """"Make custom profile…": the driver's ae9-hp-profile fetches AutoEQ's
-    correction for a headphone model and builds the filter (as you), then
-    installs it into a free custom slot (as root, through pkexec)."""
+    """"Make custom profile…": the driver's ae9-hp-profile makes the filter
+    (as you) from AutoEQ's correction for a headphone model, or from your
+    own parametric EQ, then installs it into a free custom slot (as root,
+    through pkexec)."""
+    MEASURED, PEQ = 0, 1
 
-    def __init__(self, parent):
+    def __init__(self, parent, settings=None):
         super().__init__(parent)
         self.setWindowTitle("Make a custom headphone profile")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(620)
         self.installed = None
+        self.settings = settings
         self.tool = shutil.which("ae9-hp-profile")
         lay = QVBoxLayout(self)
+        self.tab_bar = TabBar(["From a measurement", "Parametric EQ"])
+        self.tab_stack = TabPages()
+        lay.addWidget(self.tab_bar)
+        lay.addWidget(self.tab_stack, 1)
+
+        # --- from a measurement (AutoEQ) ---
+        meas = QWidget()
+        ml = QVBoxLayout(meas)
+        ml.setContentsMargins(0, 8, 0, 0)
         intro = QLabel(
             "Makes a headphone profile from a published measurement of your headphones and "
             "adds it to the Headphone Profile list (one of 4 custom slots).<br><br>"
@@ -1670,7 +1683,7 @@ class HpProfileDialog(QDialog):
             "Type the model exactly as AutoEQ lists it.")
         intro.setWordWrap(True)
         intro.setOpenExternalLinks(True)
-        lay.addWidget(intro)
+        ml.addWidget(intro)
         g = QGridLayout()
         g.addWidget(QLabel("Headphones (AutoEQ name)"), 0, 0)
         self.model = QLineEdit()
@@ -1682,7 +1695,40 @@ class HpProfileDialog(QDialog):
         self.key.setPlaceholderText("DT990")
         self.key.setMaxLength(24)
         g.addWidget(self.key, 1, 1)
-        lay.addLayout(g)
+        ml.addLayout(g)
+        ml.addStretch()
+        self.tab_stack.addWidget(meas)
+
+        # --- your own parametric EQ ---
+        pw = QWidget()
+        pl = QVBoxLayout(pw)
+        pl.setContentsMargins(0, 8, 0, 0)
+        pintro = QLabel(
+            "Your own curve, as peak and shelf bands, or a ParametricEQ.txt from AutoEQ or "
+            "Equalizer APO. It plays on the headphones with Direct Mode off, like Creative's "
+            "profiles.")
+        pintro.setWordWrap(True)
+        pl.addWidget(pintro)
+        pg = QGridLayout()
+        pg.addWidget(QLabel("Name in the list"), 0, 0)
+        self.peq_name = QLineEdit()
+        self.peq_name.setPlaceholderText("My HD 559 EQ")
+        self.peq_name.textChanged.connect(self._suggest_peq_key)
+        pg.addWidget(self.peq_name, 0, 1)
+        pg.addWidget(QLabel("File name (key)"), 1, 0)
+        self.peq_key = QLineEdit()
+        self.peq_key.setPlaceholderText("MyHD559")
+        self.peq_key.setMaxLength(24)
+        pg.addWidget(self.peq_key, 1, 1)
+        pl.addLayout(pg)
+        self.peq = PeqEditor()
+        pl.addWidget(self.peq, 1)
+        self.tab_stack.addWidget(pw)
+        if settings is not None:
+            self.peq.set_bands([peq.Band.from_dict(d) for d in settings["peq_bands"] or []
+                                if isinstance(d, dict)])
+            self.peq.changed.connect(self._save_bands)
+
         free = sum(1 for sl in C.hp_custom_slots() if not sl)
         self.slots = QLabel(f"Free custom slots: {free} of {C.HP_CUSTOM_SLOTS}. A key already "
                             "installed is replaced in its slot.")
@@ -1690,7 +1736,7 @@ class HpProfileDialog(QDialog):
         lay.addWidget(self.slots)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMinimumHeight(120)
+        self.log.setMinimumHeight(100)
         lay.addWidget(self.log)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
         self.go = self.buttons.addButton("Make and install", QDialogButtonBox.AcceptRole)
@@ -1699,9 +1745,28 @@ class HpProfileDialog(QDialog):
         lay.addWidget(self.buttons)
         self._key_edited = False
         self.key.textEdited.connect(lambda _: setattr(self, "_key_edited", True))
+        self._peq_key_edited = False
+        self.peq_key.textEdited.connect(lambda _: setattr(self, "_peq_key_edited", True))
         self._dir = None
         self._steps = []
         self._proc = None
+        self.tab_bar.changed.connect(self.show_tab)
+        self.show_tab(self.MEASURED)
+
+    def show_tab(self, i):
+        self.tab_bar.set_current(i)
+        self.tab_stack.setCurrentIndex(i)
+        if i == self.PEQ:           # the band editor needs room: graph, notes, table
+            self.resize(max(self.width(), 700), max(self.height(), 960))
+        else:
+            self.adjustSize()
+
+    def _save_bands(self):
+        self.settings["peq_bands"] = [b.to_dict() for b in self.peq.bands()]
+
+    def _suggest_peq_key(self, text):
+        if not self._peq_key_edited:
+            self.peq_key.setText("".join(re.findall(r"[A-Za-z0-9]+", text))[:24])
 
     def _suggest_key(self, text):
         if not self._key_edited:
@@ -1712,32 +1777,52 @@ class HpProfileDialog(QDialog):
     def _say(self, text):
         self.log.appendPlainText(text.rstrip())
 
+    def _fields(self):
+        return (self.model, self.key, self.peq_name, self.peq_key, self.tab_bar, self.peq)
+
     def _start(self):
-        model, key = self.model.text().strip(), self.key.text().strip()
-        if not model or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,23}", key):
-            self._say("Type the model, and a key of letters, digits, - or _ (up to 24).")
+        own = self.tab_stack.currentIndex() == self.PEQ
+        name = (self.peq_name if own else self.model).text().strip()
+        key = (self.peq_key if own else self.key).text().strip()
+        what = "a name" if own else "the model"
+        if not name or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,23}", key):
+            self._say(f"Type {what}, and a key of letters, digits, - or _ (up to 24).")
             return
         if key.lower() in {k.lower() for k in C.HP_KEYS.values()}:
             self._say(f"\"{key}\" is one of Creative's profiles: pick another key.")
             return
-        if len(model) > 40 or any(c in model for c in ';="'):
-            self._say("The model name: up to 40 characters, without ; = or \".")
+        if len(name.encode()) > 40 or any(c in name for c in ';="'):
+            self._say(f"The {'name' if own else 'model name'}: up to 40 characters, without ; = or \".")
+            return
+        if own and not any(b.on and b.gain for b in self.peq.bands()):
+            self._say("Add a band with some gain first (or import a ParametricEQ.txt).")
             return
         if not shutil.which("pkexec"):
-            self._say(f"Needs pkexec to install. In a terminal:\n  sudo ae9-hp-profile add \"{model}\" {key}")
+            self._say("Needs pkexec to install (it asks for your password)." if own else
+                      f"Needs pkexec to install. In a terminal:\n  sudo ae9-hp-profile add \"{name}\" {key}")
             return
         self._dir = tempfile.mkdtemp(prefix="sbae9-hp-")
         csv_path, bin_path = os.path.join(self._dir, "curve.csv"), os.path.join(self._dir, "profile.bin")
-        self._steps = [
-            ("Fetching AutoEQ's correction…", [self.tool, "fetch", model, csv_path]),
+        if own:
+            try:
+                with open(csv_path, "w") as f:
+                    f.write(peq.to_csv(self.peq.bands()))
+            except OSError as e:
+                self._say(f"Couldn't write the curve: {e.strerror or e}")
+                self._cleanup()
+                return
+            self._steps = []
+        else:
+            self._steps = [("Fetching AutoEQ's correction…", [self.tool, "fetch", name, csv_path])]
+        self._steps += [
             ("Making the filter…", [self.tool, "make", csv_path, bin_path]),
             ("Installing (asks for your password)…",
-             ["pkexec", self.tool, "install", bin_path, key, model]),
+             ["pkexec", self.tool, "install", bin_path, key, name]),
         ]
-        self._model = model
+        self._model = name
         self.go.setEnabled(False)
-        self.model.setEnabled(False)
-        self.key.setEnabled(False)
+        for w in self._fields():
+            w.setEnabled(False)
         self._next()
 
     def _next(self):
@@ -1764,8 +1849,8 @@ class HpProfileDialog(QDialog):
             self._say("Stopped." if code in (126, 127) else f"Failed (exit {code}).")
             self._cleanup()
             self.go.setEnabled(True)
-            self.model.setEnabled(True)
-            self.key.setEnabled(True)
+            for w in self._fields():
+                w.setEnabled(True)
             return
         self._next()
 

@@ -5,6 +5,14 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Parametric EQ for custom headphone profiles: "Make custom profile…" has
+  a Parametric EQ tab beside the AutoEQ one. Peak and shelf bands with a
+  live curve, ParametricEQ.txt import and export (AutoEQ, Equalizer APO),
+  kept between uses; made and installed into a custom slot by the driver's
+  ae9-hp-profile, as the AutoEQ ones are. It says how much quieter boosts
+  make it play, and that bands below 150 Hz come out broader.
+- The profile window's log and number boxes follow the palette (they
+  were white).
 - The app, its panel widget and the optical out service start from a
   terminal with a Python virtualenv or conda env active: the launcher falls
   back to the system's python3 when the env's has no PySide6.

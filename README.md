@@ -290,6 +290,15 @@ installs them from Creative's Windows installer:
 sudo ae9-get-firmware AECMDMasterInstaller_3.4.92.00.exe
 ```
 
+**Custom headphone profiles** (Playback → Headphone Profile → Make custom
+profile…) fill the driver's four custom slots, through its `ae9-hp-profile`:
+from AutoEQ's published correction for your headphone model, or from your
+own **parametric EQ**: peak and shelf bands with a live curve, or a
+`ParametricEQ.txt` imported from AutoEQ or Equalizer APO (and exported
+again). The card plays it as a 512-tap filter at 48 kHz, so bands below
+about 150 Hz come out broader than drawn, and it never boosts: a curve
+with boosts plays that much quieter.
+
 ---
 
 ## Files it writes
