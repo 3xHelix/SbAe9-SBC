@@ -150,18 +150,12 @@ class ValuesTest(Ca0132Case):
         self.assertEqual(self.mixer.get("Bass Redirection Crossover"), 100)
 
     def test_mic_level_scaled_to_the_controls_top(self):
-        # "Capture Volume" is stereo there. The real mixer's get() reads
-        # channel 0; the kit's fake (0.7.1) gives both, so these read
-        # channel 0 themselves and check card.get()'s scaling directly.
-        def ch0():
-            v = self.mixer.get("Capture Volume")
-            return v[0] if isinstance(v, list) else v
-        self.assertEqual(self.card._value(C.MIC, 90), 99)     # 90 of 90
-        self.assertEqual(self.card._value(C.MIC, 60), 66)
+        self.assertEqual(self.card.get(C.MIC), 99)            # 90 of 90
         self.card.set(C.MIC, 66)
-        self.assertEqual(ch0(), 60)
+        self.assertEqual(self.mixer.get_all("Capture Volume"), [60, 60])   # both channels
+        self.assertEqual(self.card.get(C.MIC), 66)
         self.assertEqual(self.card.write(C.MIC, 0), 0)
-        self.assertEqual(ch0(), 0)
+        self.assertEqual(self.mixer.get("Capture Volume"), 0)
 
     def test_mic_boost_steps(self):
         self.assertTrue(self.card.has(C.MIC_GAIN))
