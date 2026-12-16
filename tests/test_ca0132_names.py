@@ -3,7 +3,8 @@ own control names, and the card's lookups turn them into ca0132's
 (C.CA0132_NAMES). Events come back under our names. Against the kit's fake
 ca0132 card (sbae9kit.testing.ca0132, built from ca0132.c).
 
-Values aren't translated yet: these tests check names, items and events."""
+Values on another scale there (the EQ bands, the bass crossover, the mic
+level) are turned into ours and back (C.CA0132_VALUES)."""
 import unittest
 from unittest import mock
 
@@ -90,7 +91,7 @@ class NamesTest(Ca0132Case):
         self.assertFalse(self.card.has(C.VC_AEC))        # the Recon3Di's only
 
     def test_ours_only_are_missing(self):
-        for name in (C.DIRECT, C.HP_PROFILE, C.HU_AUTO, C.MIC_GAIN, C.CARD_ANSWERING,
+        for name in (C.DIRECT, C.HP_PROFILE, C.HU_AUTO, C.CARD_ANSWERING,
                      C.speaker_level("Front L")):
             with self.subTest(name):
                 self.assertFalse(self.card.has(name))
@@ -116,6 +117,73 @@ class NamesTest(Ca0132Case):
         self.assertFalse(self.card.is_direct())
         self.assertTrue(C.no_direct(self.card))
 
+
+
+class ValuesTest(Ca0132Case):
+    def test_eq_band_zero_is_ours(self):
+        band = C.eq_band(C.EQ_BANDS[0])
+        self.assertEqual(self.mixer.get("EQ Band0 Playback Volume"), 24)   # 0 dB there
+        self.assertEqual(self.card.get(band), 12)                          # 0 dB here
+        self.assertEqual(self.card.eq_db()[1:], [0] * 10)
+
+    def test_eq_db_both_ways(self):
+        self.card.set_eq_db([0, -12, -6, 0, 3, 12, 0, 0, 0, 0, 1])
+        self.assertEqual(self.mixer.get("EQ Band0 Playback Volume"), 12)    # -12 dB
+        self.assertEqual(self.mixer.get("EQ Band1 Playback Volume"), 18)    # -6 dB
+        self.assertEqual(self.mixer.get("EQ Band4 Playback Volume"), 36)    # +12 dB
+        self.assertEqual(self.card.eq_db(), [0, -12, -6, 0, 3, 12, 0, 0, 0, 0, 1])
+
+    def test_eq_beyond_our_range_reads_as_our_ends(self):
+        self.mixer.external("EQ Band0 Playback Volume", 48)    # +24 dB from elsewhere
+        self.mixer.external("EQ Band1 Playback Volume", 0)     # -24 dB
+        self.assertEqual(self.card.eq_db()[1:3], [12, -12])
+
+    def test_no_pregain_reads_zero(self):
+        self.assertEqual(self.card.eq_db()[0], 0)
+
+    def test_bass_crossover_in_hz(self):
+        self.assertEqual(self.card.get(C.BASS_XOVER), 90)     # the driver's 8: lookup[8]
+        self.card.set(C.BASS_XOVER, 120)
+        self.assertEqual(self.mixer.get("Bass Redirection Crossover"), 11)
+        self.assertEqual(self.card.get(C.BASS_XOVER), 120)
+        self.card.set(C.BASS_XOVER, 5000)
+        self.assertEqual(self.mixer.get("Bass Redirection Crossover"), 100)
+
+    def test_mic_level_scaled_to_the_controls_top(self):
+        # "Capture Volume" is stereo there. The real mixer's get() reads
+        # channel 0; the kit's fake (0.7.1) gives both, so these read
+        # channel 0 themselves and check card.get()'s scaling directly.
+        def ch0():
+            v = self.mixer.get("Capture Volume")
+            return v[0] if isinstance(v, list) else v
+        self.assertEqual(self.card._value(C.MIC, 90), 99)     # 90 of 90
+        self.assertEqual(self.card._value(C.MIC, 60), 66)
+        self.card.set(C.MIC, 66)
+        self.assertEqual(ch0(), 60)
+        self.assertEqual(self.card.write(C.MIC, 0), 0)
+        self.assertEqual(ch0(), 0)
+
+    def test_mic_boost_steps(self):
+        self.assertTrue(self.card.has(C.MIC_GAIN))
+        self.card.set(C.MIC_GAIN, 2)
+        self.assertEqual(self.mixer.get("Mic Boost Capture Switch"), 2)    # 20 dB
+        self.assertEqual(self.card.get(C.MIC_GAIN), 2)
+
+    def test_switches_pass_through(self):
+        self.card.set(C.EQ_ON, False)
+        self.assertIs(self.card.get(C.EQ_ON), False)
+
+
+class AE9ValuesUnchangedTest(S.AppTestCase):
+    live = True     # the snapshot has no bass redirection
+    def test_ae9_values_as_they_are(self):
+        card = self.ctx.card
+        card.set(C.BASS_XOVER, 120)
+        card.set(C.MIC, 66)
+        self.assertEqual(self.mixer.get(C.BASS_XOVER), 120)
+        self.assertEqual(self.mixer.get(C.MIC), 66)
+        card.set_eq_db([0, -12] + [0] * 9)
+        self.assertEqual(self.mixer.get(C.eq_band("31Hz")), 0)
 
 class Recon3DiTest(Ca0132Case):
     model = "r3di"

@@ -282,6 +282,8 @@ CA0132_NAMES = {
     VC_NR: "FX: Noise Reduction Capture Switch",
     VC_SVM: "FX: Mic SVM Capture Switch",
     VC_MORPH: "VoiceFX Capture Switch",
+    # 0 / 10 / 20 / 30 dB as an enum: its index is our 0..3 (MIC_GAIN_LABELS)
+    MIC_GAIN: "Mic Boost Capture Switch",
     # ca0132's is the S/PDIF PCM's channel status (device 1), not our
     # separate optical PCM 4's: the passthrough repair isn't for it
     OPTICAL_IEC958: None,
@@ -293,6 +295,34 @@ for _e, _theirs in (("Surround", "Surround"), ("Crystalizer", "Crystalizer"),
     CA0132_NAMES[fx_level(_e)] = f"FX: {_theirs} Playback Volume"
 for _i, _b in enumerate(EQ_BANDS):
     CA0132_NAMES[eq_band(_b)] = f"EQ Band{_i} Playback Volume"
+
+# Values on another scale there: (ours -> ca0132's, ca0132's -> ours), each
+# f(card, value). From ca0132.c (read 2026-12-16):
+#   - EQ bands: 0..48 = -24..+24 dB in 1 dB steps (equalizer_vals_lookup);
+#     ours are 0..24 = -12..+12 dB, so ca0132's beyond +-12 read as our ends;
+#   - Bass Redirection Crossover: float_xbass_xover_lookup[value], 10 Hz
+#     steps from 10 Hz, so value v is (v + 1) * 10 Hz (X-Bass's own
+#     crossover indexes value - 1; this one doesn't); ours is in Hz;
+#   - Capture Volume: ca0132's HD-audio amp (0..90 in the kit's fixture, a
+#     guess there), ours 0..99: scaled by the control's own top. Its dB
+#     comes from the codec's amp caps, not known without a card.
+# Master isn't here: the app already scales it by the control's top
+# (master_max()). Its 0.5 dB-step curve is the AE-9's; ca0132's step size
+# needs a card's dump.
+def _mic_top(card):
+    c = card.control(MIC)
+    return c.max if c and c.max > 0 else 99
+
+
+CA0132_VALUES = {
+    BASS_XOVER: (lambda card, hz: max(1, min(100, int(round(hz / 10)) - 1)),
+                 lambda card, v: (v + 1) * 10),
+    MIC: (lambda card, v: int(round(v * _mic_top(card) / 99)),
+          lambda card, v: int(round(v * 99 / _mic_top(card)))),
+}
+for _b in EQ_BANDS:
+    CA0132_VALUES[eq_band(_b)] = (lambda card, v: v + 12,
+                                  lambda card, v: max(0, min(24, v - 12)))
 # ca0132's name -> ours, for events
 CA0132_OURS = {v: k for k, v in CA0132_NAMES.items() if v}
 # enum items worded differently, ca0132's -> ours (same order)
@@ -643,15 +673,24 @@ class AE9(QObject):
             return list(items)
         return [words.get(i, i) for i in items]
 
+    def _value(self, name, value, ours=True):
+        """A value of our control `name` on a ca0132 card: from ca0132's
+        scale to ours (ours=True) or back (CA0132_VALUES). Unchanged on
+        our driver, and for enums given by name and switches."""
+        conv = CA0132_VALUES.get(name)
+        if conv is None or isinstance(value, (str, bool)) or on_our_driver():
+            return value
+        return conv[0 if not ours else 1](self, value)
+
     def has(self, name):
         return bool(self.mixer and self.mixer.has(self._name(name)))
 
     def get(self, name, default=None):
-        name = self._name(name)
+        ours, name = name, self._name(name)
         if not self.has(name):
             return default
         try:
-            return self.mixer.get(name)
+            return self._value(ours, self.mixer.get(name))
         except OSError as e:
             self._read_failed(e)
             return default
@@ -663,6 +702,7 @@ class AE9(QObject):
         try:
             if isinstance(value, str):
                 value = self._items_ours(ours, self.mixer.controls[name].items).index(value)
+            value = self._value(ours, value, ours=False)
             if not force and self.mixer.get(name) == value:
                 return True
             self.mixer.set(name, value)
@@ -675,11 +715,11 @@ class AE9(QObject):
     def write(self, name, value):
         """Write a control and say why it failed: 0, or the error number
         (e.g. EBUSY: phantom power right after the card started)."""
-        name = self._name(name)
+        ours, name = name, self._name(name)
         if not self.has(name):
             return errno.ENOENT
         try:
-            self.mixer.set(name, value)
+            self.mixer.set(name, self._value(ours, value, ours=False))
             self._set_answering(True)
             return 0
         except OSError as e:
