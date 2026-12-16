@@ -1,7 +1,7 @@
 # sbae9kit, vendored from SbAe9-Kit by tools/sync_kit.py. Don't edit here.
-kit 0.4.7
-commit b86eb6f
-__init__.py e6fe93309fcb1506f4f158d2950801ad054006e68195c571b359b941d188a69e
+kit 0.4.8
+commit 801486f
+__init__.py 8ce3f0d56e04e236750f40fdf947cb156422a1472c27984a2e8eb156e249d110
 ae9.py 6f23d01146ffadb962d650de1f3a5a50b1ed86f918cc952ba2286a2b51f6a585
 boards.py e45e4d1f4d50b74fb3f4492822f361797ce15c2a6cc6b4d5814084162ea1bfbe
 desktop.py 7df0c921dc7a0eb675e8c841991d3ec576bbabd8539c4fa8f5e440dd67fcf16d
@@ -17,4 +17,4 @@ testing/fixtures/pw_ae9_live.json fd0e8d5cbd389f33fabdca0302c086aef70266f20a9146
 testing/fixtures/pw_ae9_stereo.json 88d4782f37f1744acaa96e0c5049cfc6a1afde31700bb945f5456d72c78e2f8d
 testing/mixer.py b653e3fbe80dc00ea4db2767b7d6d531f4eb4472ee7b3746ccc8282971b4bea6
 testing/pipewire.py ea0827683677ed00fcc58e6973f90a5cf795c283107ca3fef2617ae9415905ad
-vendor.py 07d65cba7d706db09f286a2eb39695e3d696ce3026017b8d051159338f8b4b30
+vendor.py 80db51b679ad7234fdc4ec91dcd3e46914bc8d20295c33f78aa665f937ff0817
