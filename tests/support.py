@@ -353,6 +353,7 @@ def reset():
     MIXER_SPEC[0] = None
     MIXER_LIVE.update(live=False, eq_alone=True)
     C.select(None)
+    C.look_for_ca0132(False)
     sound_cards()
     PARAMS.clear()
     CARD_MODELS.clear()

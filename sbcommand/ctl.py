@@ -292,6 +292,7 @@ def main(argv):
         print(__doc__.strip())
         return 0
     settings = config.Settings()
+    C.look_for_ca0132(settings["ca0132_cards"])
     C.select(settings["card"])    # the card picked in the window (two in the machine)
     card = Card()
     try:

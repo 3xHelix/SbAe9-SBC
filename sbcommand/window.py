@@ -40,6 +40,7 @@ class Context(QObject):
     def __init__(self):
         super().__init__()
         self.settings = config.Settings()
+        C.look_for_ca0132(self.settings["ca0132_cards"])
         C.select(self.settings["card"])     # two cards in the machine: the one picked last
         self.card = C.AE9(self)
         self.pw = pipewire.Watcher(self)

@@ -118,5 +118,62 @@ class DirectModeTest(S.AppTestCase):
             self.assertFalse(C.no_direct(card))
 
 
+
+class Ca0132DetectionTest(S.AppTestCase):
+    """Cards on the kernel's ca0132 driver are found only with the opt-in
+    (settings["ca0132_cards"]), and never come before ours."""
+
+    def test_not_found_without_the_opt_in(self):
+        S.sound_cards(kt.HDMI_CARD, kt.SBZ_CARD)
+        self.assertEqual(C.cards(), [])
+        self.assertIsNone(C.board())
+        self.assertEqual(C.driver_family(), C.DRIVER_AE)
+
+    def test_ae9_machine_unchanged_by_the_opt_in(self):
+        S.sound_cards(kt.HDMI_CARD, kt.AE9_CARD)
+        before = list(C.cards())
+        C.look_for_ca0132(True)
+        self.assertEqual(C.cards(), before)
+        self.assertEqual(C.card_short(), "AE-9")
+
+    def test_found_with_the_opt_in(self):
+        S.sound_cards(kt.HDMI_CARD, kt.SBZ_CARD)
+        C.look_for_ca0132(True)
+        self.assertEqual([c.short for c in C.cards()], ["SB Z"])
+        self.assertEqual(C.driver_family(), C.DRIVER_CA0132)
+        self.assertFalse(C.on_our_driver())
+        self.assertFalse(C.is_ae9())
+
+    def test_opt_in_off_again_forgets_them(self):
+        S.sound_cards(kt.HDMI_CARD, kt.SBZ_CARD)
+        C.look_for_ca0132(True)
+        self.assertEqual(len(C.cards()), 1)
+        C.look_for_ca0132(False)
+        self.assertEqual(C.cards(), [])
+
+    def test_ours_first_without_a_pick(self):
+        S.sound_cards(kt.HDMI_CARD, kt.SBZ_CARD, kt.AE9_CARD)
+        C.look_for_ca0132(True)
+        self.assertEqual(len(C.cards()), 2)
+        self.assertEqual(C.card_short(), "AE-9")
+        self.assertEqual(C.driver_family(), C.DRIVER_AE)
+
+    def test_ca0132_card_by_pick(self):
+        S.sound_cards(kt.HDMI_CARD, kt.SBZ_CARD, kt.AE9_CARD)
+        C.look_for_ca0132(True)
+        C.select("Creative")
+        self.assertEqual(C.card_short(), "SB Z")
+        self.assertEqual(C.driver_family(), C.DRIVER_CA0132)
+
+    def test_every_model(self):
+        C.look_for_ca0132(True)
+        for fixture, short in ((kt.SBZ_CARD, "SB Z"), (kt.ZXR_CARD, "SB ZxR"),
+                               (kt.R3D_CARD, "Recon3D"), (kt.R3DI_CARD, "Recon3Di")):
+            with self.subTest(short):
+                S.sound_cards(kt.HDMI_CARD, fixture)
+                self.assertEqual([c.short for c in C.cards()], [short])
+                self.assertEqual(C.driver_family(), C.DRIVER_CA0132)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -74,6 +74,7 @@ DEFAULTS = {
     "dsp_louder_seen": False,  # driver 0.12.11's "DSP mode is 6 dB louder" warning was shown
     "hp_plug_notice": True,  # Playback's "headphones plugged in, but it plays on Speakers" notice
     "card": None,            # the card managed with two in the machine: its ALSA id ("AE9"); None = the first
+    "ca0132_cards": False,   # also find cards on the kernel's ca0132 driver (route B, not finished; no switch yet)
     "update_check": None,    # check GitHub daily for a new version: None = not asked yet, True / False
     "update_last": 0,        # when it last checked (seconds since 1970)
     "update_skip": "",       # a version the user said to skip

@@ -810,6 +810,11 @@ def dsp_waiting_rate(card, live):
 AE9_SHORT = "AE-9"
 _found = []        # [cards] once looked (find_cards()), until redetect()
 _pick = [None]     # the picked card's ALSA id; None: the first
+# The driver families to look for. Ours only by default; with the opt-in
+# (settings["ca0132_cards"], route B, not finished) also the cards the
+# kernel's ca0132 driver runs: the Z, ZxR, Recon3D, Recon3Di, and an AE-5 or
+# AE-7 left on it.
+_drivers = [(ae9.boards.AE,)]
 
 
 def cards():
@@ -817,8 +822,17 @@ def cards():
     driver's "Card Model" names each card when it has one (0.13.0+, read by
     the kit); the ALSA id, names and PCI subsystem are the fallback."""
     if not _found:
-        _found.append(ae9.detect_cards())
+        _found.append(ae9.detect_cards(drivers=_drivers[0]))
     return _found[0]
+
+
+def look_for_ca0132(on):
+    """Also find cards on the kernel's ca0132 driver (the opt-in), or not.
+    A change takes effect at the next cards() call."""
+    want = (ae9.boards.AE, ae9.boards.CA0132) if on else (ae9.boards.AE,)
+    if want != _drivers[0]:
+        _drivers[0] = want
+        _found.clear()
 
 
 # An AE-7 our driver doesn't run (0.13.0: experimental, opt-in): the kit's
@@ -844,7 +858,10 @@ def board():
     for c in found:
         if pick and pick in (c.id.lower(), c.key):
             return c
-    return found[0] if found else None
+    # no pick: the first card on our driver, then any (a ca0132 card is
+    # only found with the opt-in, and never comes before ours)
+    ours = [c for c in found if getattr(c, "driver", DRIVER_AE) == DRIVER_AE]
+    return (ours or found or [None])[0]
 
 
 def card_label(c, among=None):
