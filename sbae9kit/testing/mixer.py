@@ -14,6 +14,7 @@ driver) arrive the same way, and inactive controls still read and write.
 Listen-only apps (SbAe9-AudioMon) don't use this: it imports sbae9kit.mixer.
 """
 
+import errno
 import json
 import os
 
@@ -38,6 +39,7 @@ def load_controls(name=CONTROLS):
 # from driver 0.14.0 (both boards' EQ_ALONE), Scout Mode off (`eq_alone`).
 # The rest are inactive: greyed out, writes kept for later. SBX itself is locked
 # while Direct Mode is on: a write is refused and the value snaps back.
+ANSWERING = "Card Answering"
 DIRECT = "Direct Mode Switch"
 SBX = "SBX Switch"
 SCOUT = "Scout Mode Switch"
@@ -73,6 +75,7 @@ class FakeMixer:
         otherwise (driver 0.6.8 never greyed anything out). `eq_alone`: the
         EQ works with SBX off unless Scout Mode is on (driver 0.14.0 on);
         False for the older rule (EQ only with SBX on)."""
+        self.card_index = idx
         self.driver_rules = live if driver_rules is None else driver_rules
         self.eq_alone = eq_alone
         # values: {name: value} of the controls in .controls; extra_values:
@@ -98,6 +101,9 @@ class FakeMixer:
         self._r, self._w = os.pipe()
         os.set_blocking(self._r, False)
         os.set_blocking(self._w, False)   # a test that never reads events mustn't hang
+        self.lost = False        # lose_card() / reload_card(): calls raise CardLost
+        self.card_back = False   # reload_card(): the card is back (for a fake ae9.card_present)
+        self.answering = True    # stop_answering(): writes fail with a plain ENODEV
         FakeMixer.last = self
 
     # sbae9kit.mixer.Mixer API: a control is a name, a numid or a Control
@@ -117,7 +123,17 @@ class FakeMixer:
     def named(self, name):
         return sorted((c for c in self.by_numid.values() if c.name == name), key=lambda c: c.numid)
 
+    def _live(self):
+        if self.lost:
+            raise alsa.CardLost(self.card_index)
+
+    def _writable(self, c):
+        self._live()
+        if not self.answering:
+            raise alsa.AlsaError(errno.ENODEV, f"write {c.name}")
+
     def get(self, key):
+        self._live()
         c = self._control(key)
         if c.type == alsa.TYPE_IEC958:
             # what the real get() reads: the integer view of the value, i.e.
@@ -127,6 +143,7 @@ class FakeMixer:
 
     def set(self, key, value):
         c = self._control(key)
+        self._writable(c)
         name = c.name
         if c.type == alsa.TYPE_ENUMERATED and isinstance(value, str):
             value = c.items.index(value)
@@ -143,10 +160,12 @@ class FakeMixer:
         self._store(name, value)
 
     def get_iec958(self, key):
+        self._live()
         return bytes(self._value(self._control(key)))
 
     def set_iec958(self, key, status):
         c = self._control(key)
+        self._writable(c)
         status = bytes(status)[:24]
         self.writes.append((c.name, status))
         value = status + bytes(self._value(c))[len(status):]
@@ -157,21 +176,28 @@ class FakeMixer:
             self._event(c.numid, alsa.EVENT_MASK_VALUE)
 
     def subscribe(self):
+        self._live()
         return self._r
 
     def read_events(self):
+        if self.lost and not self._events:
+            self.close()   # the real mixer lets go of the card: stop watching the fd
+            raise alsa.CardLost(self.card_index)
         try:
             while os.read(self._r, 4096):
                 pass
         except BlockingIOError:
             pass
         ev, self._events = self._events, []
+        if self.lost:
+            self._wake()   # as the real fd: once the card is gone it stays ready (poll: error)
         return ev
 
     def rescan(self):
-        pass
+        self._live()
 
     def refresh_info(self, numid):
+        self._live()
         return self.by_numid.get(numid)
 
     def close(self):
@@ -181,13 +207,45 @@ class FakeMixer:
             except OSError:
                 pass
 
+    # test helpers: the card going away
+    def lose_card(self):
+        """The card is gone (unplugged, unbound, driver unloaded): the fd
+        turns readable and stays so until the mixer is closed, as the real
+        one does; read_events() hands over what was pending and then
+        raises CardLost (and closes, as the real mixer lets go), and every
+        other call raises CardLost. has() and named() still answer."""
+        self.lost = True
+        self.card_back = False
+        self._wake()
+
+    def reload_card(self):
+        """As lose_card(), and the card is back at once: .card_back is True
+        (patch ae9.card_present with it), and a new FakeMixer is the reloaded
+        card. This one stays lost: a lost mixer never reopens."""
+        self.lose_card()
+        self.card_back = True
+
+    def stop_answering(self, stopped=True):
+        """The card is there but its codecs stopped answering (driver
+        0.12.8 on): writes raise a plain AlsaError(ENODEV), not CardLost,
+        and "Card Answering" (if the card has it) goes off. stopped=False
+        undoes it."""
+        self.answering = not stopped
+        if self.has(ANSWERING) and self.values.get(ANSWERING) != self.answering:
+            self._store(ANSWERING, self.answering)
+
     # test helpers
     def _event(self, numid, mask):
         self._events.append((numid, mask))
+        self._wake()
+
+    def _wake(self):
         try:
             os.write(self._w, b"x")   # wakes the fd; read_events() reads self._events
         except BlockingIOError:
             pass                      # the pipe is full, so the fd is readable anyway
+        except OSError:
+            pass                      # closed
 
     def _store(self, name, value):
         self.values[name] = value

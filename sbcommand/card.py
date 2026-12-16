@@ -450,6 +450,22 @@ class AE9(QObject):
         if not self.reloading:
             self._retry.start()
 
+    def _card_lost(self):
+        """A call raised CardLost (kit 0.5.0): the card is gone and the mixer
+        has let go of it (its fd is closed). Stop watching the fd now, and
+        let go of the mixer once the caller's call has returned."""
+        if self._notifier:
+            self._notifier.setEnabled(False)
+        QTimer.singleShot(0, self._lost_if_gone)
+
+    def _lost_if_gone(self):
+        if self.mixer is not None and self.mixer.lost:
+            self._lost()
+
+    def _read_failed(self, e):
+        if isinstance(e, alsa.CardLost):
+            self._card_lost()
+
     def _card_answering(self):
         """The driver's "Card Answering" (0.12.9+); True without it."""
         if not (self.mixer and self.mixer.has(CARD_ANSWERING)):
@@ -495,11 +511,12 @@ class AE9(QObject):
             return
         try:
             events = self.mixer.read_events()
-        except OSError:
+        except OSError:         # CardLost (kit 0.5.0): the card is gone
             self._lost()
             return
         if not events:
-            # readable but nothing to read: card went away
+            # readable but nothing to read: the kit raises CardLost for a
+            # card that's gone, and so does this read if it went quietly
             try:
                 self.mixer.get(MASTER)
             except (OSError, KeyError):
@@ -507,8 +524,17 @@ class AE9(QObject):
             return
         for numid, mask in events:
             if mask == alsa.EVENT_MASK_REMOVE:
-                self._lost()
-                return
+                # one control removed: the card going away is CardLost (kit
+                # 0.5.0), not this. Its row goes, as an added one's comes.
+                c = self.mixer.by_numid.get(numid)
+                try:
+                    self.mixer.rescan()
+                except OSError:
+                    self._lost()
+                    return
+                if c:
+                    self.info_changed.emit(c.name)
+                continue
             if mask & alsa.EVENT_MASK_ADD:
                 try:
                     self.mixer.rescan()
@@ -547,7 +573,8 @@ class AE9(QObject):
             return default
         try:
             return self.mixer.get(name)
-        except OSError:
+        except OSError as e:
+            self._read_failed(e)
             return default
 
     def set(self, name, value, force=False):
@@ -581,6 +608,10 @@ class AE9(QObject):
             return e.errno or errno.EIO
 
     def _write_failed(self, e):
+        if isinstance(e, alsa.CardLost):
+            # the card is gone, not stopped answering: open it again when it's back
+            self._card_lost()
+            return
         if e.errno == errno.ENODEV and self.answering:
             # after the caller's write returns: it may still use the mixer
             QTimer.singleShot(0, self._stopped_answering)
@@ -598,7 +629,8 @@ class AE9(QObject):
             return None
         try:
             return self.mixer.get_iec958(name)
-        except OSError:
+        except OSError as e:
+            self._read_failed(e)
             return None
 
     def passthrough(self):
@@ -614,7 +646,8 @@ class AE9(QObject):
         try:
             self.mixer.set_iec958(OPTICAL_IEC958, bytes([st[0] & ~IEC958_NONAUDIO]) + st[1:])
             return True
-        except OSError:
+        except OSError as e:
+            self._write_failed(e)
             return False
 
     def writable(self, name):

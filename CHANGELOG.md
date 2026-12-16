@@ -33,6 +33,11 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 - Kit 0.4.9: both of the AE-9's "Playback Channel Map" controls are kept
   (the kit used to keep only the optical out's); the app reads the main
   output's, as alsamixer does.
+- Kit 0.5.1: the kit says when the card is gone (unplugged, unbound, or
+  torn down after a failure). The app lets go of it at once and opens it
+  again when it's back, and no longer mistakes that for a card that stopped
+  answering. A control the driver removes on its own just loses its row;
+  it used to count as the whole card going away.
 
 ## 0.26.2 (2026-12-15)
 
