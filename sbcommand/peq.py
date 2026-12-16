@@ -19,6 +19,7 @@ FREQ_RANGE = (20.0, 20000.0)
 GAIN_RANGE = (-20.0, 20.0)
 Q_RANGE = (0.1, 20.0)
 MAX_BANDS = 20
+MAX_NOTES = 8           # notes shown for one file
 DEFAULT_Q = 0.707
 
 
@@ -130,6 +131,8 @@ def parse_apo(text):
         if (b.freq, b.gain, b.q) != (freq, gain, q if q else DEFAULT_Q):
             notes.append(f"Line {n}: a value was outside the range and was limited.")
         bands.append(b)
+    if len(notes) > MAX_NOTES:      # a junk file: a few, and how many more
+        notes = notes[:MAX_NOTES] + [f"…and {len(notes) - MAX_NOTES} more lines skipped or limited."]
     return bands, notes
 
 

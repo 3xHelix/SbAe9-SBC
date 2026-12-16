@@ -70,6 +70,13 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaises(updates.UpdateError):
             updates.parse_release({"tag_name": "nightly"})
 
+    def test_suffixed_tag_refused(self):
+        """"v0.27.0-rc1" would read as 0.27.0: the real 0.27.0 would never be newer."""
+        for tag in ("v0.27.0-rc1", "v0.27.0+git5", "v0.27", "0.27.0.1"):
+            with self.assertRaises(updates.UpdateError, msg=tag):
+                updates.parse_release(dict(api(), tag_name=tag))
+        self.assertEqual(updates.parse_release(dict(api(), tag_name="0.27.0")).version, "0.27.0")
+
     def test_downloads_only_from_the_repo(self):
         r = release(host="https://example.com/")
         self.assertIsNone(r.tarball_url)
@@ -86,6 +93,28 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(r.driver_behind("0.14.1"))
         self.assertFalse(r.driver_behind(None))       # not loaded: nothing to say
         self.assertFalse(release(notes="").driver_behind("0.1.0"))
+
+
+class SweepTest(unittest.TestCase):
+    def test_old_leftovers_go_and_the_rest_stay(self):
+        import tempfile, time
+        base = tempfile.mkdtemp(dir=S._TMP)
+        now = time.time()
+        for name, age in (("update-old", 2 * updates.DAY), ("update-new", 60), ("other", 2 * updates.DAY)):
+            d = os.path.join(base, name)
+            os.mkdir(d)
+            open(os.path.join(d, "f"), "w").close()
+            os.utime(d, (now - age, now - age))
+        target = os.path.join(base, "keep")
+        os.mkdir(target)
+        os.symlink(target, os.path.join(base, "update-link"))
+        os.utime(os.path.join(base, "update-link"), (now - 2 * updates.DAY,) * 2, follow_symlinks=False)
+        updates.sweep(base, now=now)
+        self.assertEqual(sorted(os.listdir(base)), ["keep", "other", "update-link", "update-new"])
+        self.assertTrue(os.path.isdir(target))
+
+    def test_missing_folder_is_fine(self):
+        updates.sweep(os.path.join(S._TMP, "no-such-dir"))
 
 
 class InstallKindTest(unittest.TestCase):

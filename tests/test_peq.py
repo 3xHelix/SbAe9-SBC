@@ -55,6 +55,13 @@ class FileTest(unittest.TestCase):
         self.assertEqual([b.kind for b in bands], ["LSC", "PK", "HSC", "PK"])
         self.assertEqual((bands[3].freq, bands[3].gain, bands[3].q), (5470, 1.2, 3.86))
 
+    def test_junk_file_gives_a_few_notes(self):
+        text = "Filter 1: ON LP Fc 18000 Hz\n" * 5000
+        bands, notes = peq.parse_apo(text)
+        self.assertEqual(bands, [])
+        self.assertEqual(len(notes), peq.MAX_NOTES + 1)
+        self.assertIn(f"and {5000 - peq.MAX_NOTES} more", notes[-1])
+
     def test_skips_and_limits_with_notes(self):
         text = ("Filter 1: ON LP Fc 18000 Hz\n"
                 "Filter 2: OFF PK Fc 500 Hz Gain 2 dB Q 2\n"

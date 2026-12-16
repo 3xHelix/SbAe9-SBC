@@ -33,6 +33,15 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 - Kit 0.4.9: both of the AE-9's "Playback Channel Map" controls are kept
   (the kit used to keep only the optical out's); the app reads the main
   output's, as alsamixer does.
+- From a review before release:
+  - the card going away while the app reads a batch of its changes, or
+    in the moment it's being opened, no longer leaves an error or a half-open
+    card: the app lets go and looks for it again;
+  - an import of a junk ParametricEQ.txt lists a few skipped lines and how
+    many more, instead of thousands;
+  - update checks only take plain x.y.z release tags;
+  - download folders an update left behind (the app quit during it) are
+    removed at the next start.
 - Kit 0.5.1: the kit says when the card is gone (unplugged, unbound, or
   torn down after a failure). The app lets go of it at once and opens it
   again when it's back, and no longer mistakes that for a card that stopped

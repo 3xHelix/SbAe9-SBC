@@ -6,6 +6,7 @@ card is still there, and keeps its own "reload the driver" path. A
 control the driver removes on its own is not a lost card either."""
 
 import unittest
+from unittest import mock
 
 import support as S
 from sbae9kit import mixer as alsa
@@ -56,6 +57,44 @@ class CardLostTest(S.AppTestCase):
         card = self.ctx.card
         self.mixer.lost = True
         self.assertEqual(card.get(C.MASTER, "dflt"), "dflt")
+        S.process(20)
+        self.assertIsNone(card.mixer)
+        self.assertTrue(card.answering)
+
+    def test_a_handler_finds_it_lost_mid_batch(self):
+        """A batch's first event's handler reads and finds the card gone: the
+        rest of the batch isn't read from the closed mixer."""
+        card = self.ctx.card
+        m = self.mixer
+
+        def handler(name):
+            if name == C.MASTER:
+                m.lost = True
+                card.get(C.MASTER)
+        card.changed.connect(handler)
+        m._events += [(m.controls[C.MASTER].numid, alsa.EVENT_MASK_VALUE),
+                      (m.controls[C.SCOUT].numid, alsa.EVENT_MASK_INFO)]
+        card._on_events()             # raised CardLost from refresh_info before
+        self.assertIsNone(card.mixer)
+        self.assertTrue(card._retry.isActive())
+
+    def test_lost_between_open_and_watch(self):
+        """Gone right after the open: no stuck half-open card, the retry goes on."""
+        card = self.ctx.card
+        self.mixer.lose_card()
+        S.process(50)
+        with mock.patch.object(S.CardMixer, "subscribe", side_effect=alsa.CardLost(0)):
+            card._try_open()
+        self.assertIsNone(card.mixer)
+        self.assertTrue(card._retry.isActive())
+        card._try_open()
+        self.assertIsNotNone(card.mixer)
+
+    def test_lost_on_the_answering_read(self):
+        card = self.ctx.card
+        self.assertTrue(self.mixer.has(C.CARD_ANSWERING))
+        self.mixer.lost = True
+        self.assertTrue(card._card_answering())     # not "stopped answering"
         S.process(20)
         self.assertIsNone(card.mixer)
         self.assertTrue(card.answering)

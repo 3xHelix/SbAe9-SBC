@@ -428,7 +428,14 @@ class AE9(QObject):
         self._set_answering(True)
         self.card_index = idx
         self.longname = alsa.card_longname(idx)
-        fd = self.mixer.subscribe()
+        try:
+            fd = self.mixer.subscribe()
+        except OSError:
+            # gone between the open and now (CardLost): look for it again
+            self._close()
+            self.card_index = -1
+            self._retry.start()
+            return
         self._notifier = QSocketNotifier(fd, QSocketNotifier.Read, self)
         self._notifier.activated.connect(self._on_events)
         self.connection_changed.emit(True)
@@ -472,7 +479,8 @@ class AE9(QObject):
             return True
         try:
             return bool(self.mixer.get(CARD_ANSWERING))
-        except OSError:
+        except OSError as e:
+            self._read_failed(e)   # CardLost: let go of it
             return True       # a failed read: the ENODEV write path still catches it
 
     def _stopped_answering(self):
@@ -523,6 +531,8 @@ class AE9(QObject):
                 self._lost()
             return
         for numid, mask in events:
+            if self.mixer is None:      # a handler let go of the card
+                return
             if mask == alsa.EVENT_MASK_REMOVE:
                 # one control removed: the card going away is CardLost (kit
                 # 0.5.0), not this. Its row goes, as an added one's comes.
@@ -545,7 +555,14 @@ class AE9(QObject):
             if not c:
                 continue
             if mask & alsa.EVENT_MASK_INFO:
-                self.mixer.refresh_info(numid)
+                try:
+                    self.mixer.refresh_info(numid)
+                except OSError:
+                    # e.g. a handler's read found the card gone (kit 0.5.0's
+                    # CardLost) and the mixer closed: nothing more to read
+                    if self.mixer.lost:
+                        self._lost()
+                        return
             if mask & (alsa.EVENT_MASK_INFO | alsa.EVENT_MASK_ADD):
                 # a new control can show a row (Line-In, NR level): pages re-check
                 self.info_changed.emit(c.name)

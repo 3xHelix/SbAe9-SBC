@@ -76,8 +76,10 @@ def parse_release(data):
     """A Release from the API's JSON; UpdateError when it isn't one we take."""
     if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
         raise UpdateError("GitHub gave no stable release.")
-    tag = str(data.get("tag_name") or "")
-    if not version_tuple(tag):
+    tag = str(data.get("tag_name") or "").strip()
+    if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+        # a plain x.y.z only: "v0.27.0-rc1" would read as 0.27.0, and the real
+        # 0.27.0 would then never look newer
         raise UpdateError(f"The latest release's tag ({tag or 'none'}) isn't a version.")
     version = tag.lstrip("v")
     want = f"SbAe9-SBC-{version}.tar.gz"
@@ -148,6 +150,27 @@ def _version_in(top):
     except OSError:
         m = None
     return m.group(1) if m else None
+
+
+def sweep(work_dir=None, older=DAY, now=None):
+    """Remove update-* folders an install left behind (the app quit during
+    it): only ones older than `older` seconds, so a running install is kept.
+    Symlinks are left alone."""
+    base = work_dir or config.cache_dir()
+    now = now or time.time()
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return
+    for n in names:
+        p = os.path.join(base, n)
+        if not n.startswith("update-") or os.path.islink(p) or not os.path.isdir(p):
+            continue
+        try:
+            if now - os.path.getmtime(p) >= older:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def install(release, get=None, run=None, work_dir=None):
@@ -236,6 +259,7 @@ class Updater(QObject):
     # --- checks ------------------------------------------------------------------
     def start(self, delay_ms=15000):
         """The app's start: a first check soon, then hourly looks."""
+        sweep()
         self._timer.start()
         QTimer.singleShot(delay_ms, self.maybe_check)
 
