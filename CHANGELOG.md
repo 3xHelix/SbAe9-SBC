@@ -3,7 +3,7 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.27.0 (2026-12-16)
 
 - Parametric EQ for custom headphone profiles: "Make custom profile…" has
   a Parametric EQ tab beside the AutoEQ one. Peak and shelf bands with a
@@ -49,8 +49,12 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
     removed at the next start.
   - a newer release found while an update installs shows in the same
     window, not a second one that could report the other's result.
-- Kit 0.7.2: the kit can match a ca0132 card's PipeWire devices, and its test mixer reads and writes channels as the real one does (with 0.7.1).
-- Kit 0.7.0: the kit can find cards on the kernel's ca0132 driver (the app doesn't ask for them yet), and its test mixer refuses calls once closed, as the real one does.
+- Groundwork, not finished and not switched on: cards the kernel's own
+  ca0132 driver runs (the Sound Blaster Z, ZxR, Recon3D, Recon3Di, and an
+  AE-5 or AE-7 left on that driver). Nothing changes for the AE-9 or AE-7.
+- Kit 0.7.0 to 0.7.2: the kit can find those cards and their PipeWire
+  devices when asked; its test mixer reads and writes channels as the real
+  one does, and refuses calls once closed.
 - Kit 0.6.0 (tests only): the kit's default test card is the realistic one.
 - Kit 0.5.1: the kit says when the card is gone (unplugged, unbound, or
   torn down after a failure). The app lets go of it at once and opens it
