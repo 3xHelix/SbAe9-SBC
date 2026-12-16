@@ -348,7 +348,7 @@ ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
 python3 -m unittest discover -s tests
 ```
 
-About 300 tests, done in under half a minute, no card needed. They run
+About 580 tests, done in under a minute, no card needed. They run
 against a fake AE-9 and a fake PipeWire with settings in a temp folder, so
 nothing touches your card, your PipeWire or `~/.config`.
 
