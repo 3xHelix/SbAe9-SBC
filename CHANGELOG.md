@@ -3,6 +3,11 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- AE-7: the Recording page no longer says phantom power is a button on the
+  head unit (the AE-7 has no head unit).
+
 ## 0.27.0 (2026-12-16)
 
 - Parametric EQ for custom headphone profiles: "Make custom profile…" has

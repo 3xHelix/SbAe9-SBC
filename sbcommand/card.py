@@ -113,8 +113,9 @@ VC_MORPH = "Voice Morphing Capture Enum"
 def vc_needs_listen(card, change=None):
     """Voice Clarity is in use on a driver before 0.12.7, where switching the
     card's mic monitor off breaks Voice Clarity recordings until a power-off:
-    the Monitor uses the software Listen then. 0.12.7 fixed it in the driver."""
-    return vc_in_use(card, change) and not driver_at_least(0, 12, 7)
+    the Monitor uses the software Listen then. 0.12.7 fixed it in the driver.
+    Our driver's bug: never on the kernel's ca0132."""
+    return on_our_driver() and vc_in_use(card, change) and not driver_at_least(0, 12, 7)
 
 
 def vc_in_use(card, change=None):
@@ -340,9 +341,14 @@ MODULE_PARAMS = ae9.MODULE_PARAMS
 MASTER_MAX = 254   # the AE-9's Master: 0..254 = -127..0 dB (the AE-7's: 0..180, -90..0 dB)
 
 
+# On the kernel's ca0132 driver Master's dB step comes from the card's codec
+# (not known without a card): its slider is linear in steps there, and
+# levels read as a percentage instead of dB.
 def master_raw_to_pct(raw, top=MASTER_MAX):
     if raw <= 0:
         return 0.0
+    if not on_our_driver():
+        return min(1.0, raw / top)
     db = (raw - top) / 2.0
     return min(1.0, 10 ** (db / 60.0))
 
@@ -350,6 +356,8 @@ def master_raw_to_pct(raw, top=MASTER_MAX):
 def master_pct_to_raw(pct, top=MASTER_MAX):
     if pct <= 0.0005:
         return 0
+    if not on_our_driver():
+        return max(0, min(top, int(round(pct * top))))
     db = 60.0 * math.log10(pct)
     return max(0, min(top, int(round(top + db * 2))))
 
@@ -363,6 +371,22 @@ def mic_raw_to_db(raw):
     return raw - 90  # 99 -> +9 dB
 
 
+def master_text(raw, top):
+    """Master's level for a label: dB (ours), a percentage (ca0132)."""
+    if not on_our_driver():
+        return f"{round(100 * raw / top)}%" if top > 0 else "?"
+    return f"{master_raw_to_db(raw, top):.1f} dB" if raw else "−∞ dB"
+
+
+def mic_text(raw):
+    """The mic level (our 0..99) for a label: dB (ours), a percentage (ca0132)."""
+    if raw == 0:
+        return "muted"
+    if not on_our_driver():
+        return f"{round(100 * raw / 99)}%"
+    return f"{mic_raw_to_db(raw):+d} dB"
+
+
 NOT_ANSWERING = ("The sound card stopped answering, so changes don't reach it. Reload the driver "
                  "(Sound Blaster Command shows the steps) or power the PC off and on.")
 # Reloading the driver: everything that holds the card's ALSA devices has to
@@ -374,7 +398,12 @@ RELOAD_TOOL = "ae9-reload"     # driver 0.12.9+: the whole sequence below in one
 
 
 def reload_tool():
-    """The driver's ae9-reload, if it's installed (driver 0.12.9+)."""
+    """The driver's ae9-reload, if it's installed (driver 0.12.9+). None for
+    a card on the kernel's ca0132 driver: it reloads ours, not that one."""
+    return _which_reload() if on_our_driver() else None
+
+
+def _which_reload():
     return shutil.which(RELOAD_TOOL)
 
 
@@ -392,8 +421,9 @@ def reload_notice_path():
 
 
 def reload_notice_active():
-    """ae9-reload is reloading the driver (see sbae9kit.ae9.reload_notice_active)."""
-    return ae9.reload_notice_active(reload_notice_path())
+    """ae9-reload is reloading the driver (see sbae9kit.ae9.reload_notice_active).
+    Never for a card on the kernel's ca0132 driver: our reload leaves it be."""
+    return on_our_driver() and ae9.reload_notice_active(reload_notice_path())
 
 
 RELOAD_STEPS = (
@@ -667,10 +697,16 @@ class AE9(QObject):
         return name
 
     def _items_ours(self, name, items):
-        """A ca0132 enum's items in our words (CA0132_ITEMS)."""
+        """A ca0132 enum's items in our words (CA0132_ITEMS). The AE-7 on
+        ca0132 lists "Front Microphone" but refuses it (no front mic, kit
+        feature front_mic): left off the end."""
         words = CA0132_ITEMS.get(name)
         if not words or on_our_driver():
             return list(items)
+        items = list(items)
+        if (name == INPUT_SELECT and items and items[-1] == "Front Microphone"
+                and not feature("front_mic", True)):
+            items = items[:-1]
         return [words.get(i, i) for i in items]
 
     def _value(self, name, value, ours=True):
@@ -890,8 +926,8 @@ def dsp_waiting_rate(card, live):
     the DSP, so DSP mode and the effects start with the next 48 kHz stream.
     None when DSP mode is on, Direct Mode is on, or nothing plays (the
     switch then happens at the next stream by itself)."""
-    if not live or not card.present or card.is_direct():
-        return None
+    if not live or not card.present or card.is_direct() or not on_our_driver():
+        return None     # (our driver's DSP switching: not the kernel's ca0132)
     rate = live[0]
     if rate == 48000 or (rate == 96000 and dsp_96k()):
         return None

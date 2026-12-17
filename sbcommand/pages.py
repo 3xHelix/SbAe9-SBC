@@ -721,9 +721,11 @@ class PlaybackPage(Page):
 
         left.addSpacing(6)
         dm = QHBoxLayout()
-        dm.addWidget(label("Direct Mode", "sectionTitle"))
-        dm.addWidget(info_button(DIRECT_TIP + ("" if C.restarts_stream_on_direct() else DIRECT_PAUSE_TIP)
-                                 + (DIRECT_LEVEL_TIP if C.dsp_full_level() else "")))
+        self.direct_head = (label("Direct Mode", "sectionTitle"),
+                            info_button(DIRECT_TIP + ("" if C.restarts_stream_on_direct() else DIRECT_PAUSE_TIP)
+                                        + (DIRECT_LEVEL_TIP if C.dsp_full_level() else "")))
+        dm.addWidget(self.direct_head[0])
+        dm.addWidget(self.direct_head[1])
         dm.addStretch()
         left.addLayout(dm)
         dmr = QHBoxLayout()
@@ -850,9 +852,11 @@ class PlaybackPage(Page):
         # Filters / quality
         fl = QVBoxLayout()
         fh = QHBoxLayout()
-        fh.addWidget(label("Filters", "sectionTitle"))
+        self.filter_head = (label("Filters", "sectionTitle"),
+                            info_button(dac_filter_tip, "About the DAC filter"))
+        fh.addWidget(self.filter_head[0])
         fh.addStretch()
-        fh.addWidget(info_button(dac_filter_tip, "About the DAC filter"))
+        fh.addWidget(self.filter_head[1])
         fl.addLayout(fh)
         self.filter = QComboBox()
         self.filter.activated.connect(lambda i: self.card.set(C.DAC_FILTER, self.filter.itemData(i)))
@@ -861,7 +865,7 @@ class PlaybackPage(Page):
         qh = QHBoxLayout()
         qh.addWidget(label("Audio Quality", "sectionTitle"))
         qh.addStretch()
-        qh.addWidget(info_button(
+        self.quality_info = info_button(
             "The sample rate PipeWire runs the card at, and the bit depth the card plays.\n\n"
             "Automatic follows what's playing. A fixed rate resamples everything to it.\n\n"
             "Direct Mode plays up to 384 kHz in stereo (44.1 and 88.2 kHz with driver "
@@ -873,7 +877,8 @@ class PlaybackPage(Page):
             "The bit depth applies when the card is opened; the app reopens it for you "
             "(a short gap).\n\n"
             "The rate is PipeWire's global clock (written to "
-            "~/.config/pipewire/pipewire.conf.d/90-sbae9-sbc-rates.conf)."))
+            "~/.config/pipewire/pipewire.conf.d/90-sbae9-sbc-rates.conf).")
+        qh.addWidget(self.quality_info)
         ql.addLayout(qh)
         qrow = QHBoxLayout()
         self.quality = QComboBox()
@@ -972,6 +977,17 @@ class PlaybackPage(Page):
         self.ctx.set_bit_depth(k)
 
     def _refresh_quality(self, n):
+        # the kernel's ca0132: its rates and bit depths come from the card's
+        # codec, not known here; no choice, just what runs now
+        ours = C.on_our_driver()
+        for w in (self.quality, self.depth, self.quality_info):
+            w.setVisible(ours)
+        if not ours:
+            self.rate_note.setVisible(False)
+            live = pipewire.card_stream()
+            self.now_playing.setText(
+                f"Running now: {live[0] / 1000:g} kHz · {live[1]} ch" if live else "Idle")
+            return
         ctx = self.ctx
         rates = ctx.active_rates()
         dragons = ctx.dragons_available()
@@ -1137,6 +1153,9 @@ class PlaybackPage(Page):
         self.direct.setEnabled(not dsp_only)
         if dsp_only:
             self.direct_lbl.setText("Off — DSP only (this card has no Direct Mode Switch yet)")
+        # the kernel's ca0132 has no Direct Mode at all: no row
+        for w in self.direct_head + (self.direct, self.direct_lbl):
+            w.setVisible(C.on_our_driver())
         self._refresh_optical(layout)
         self.setup.refresh()
         # The driver uses the Creative app's names (0.11.0; 0.10.x and
@@ -1149,6 +1168,10 @@ class PlaybackPage(Page):
             for k, it in enumerate(self.card.items(C.DAC_FILTER)):
                 self.filter.addItem(names.get(it, it), k)
         self.filter.setCurrentIndex(self.card.get(C.DAC_FILTER, 0) or 0)
+        # a ca0132 card without a filter control (all but the AE-5 / AE-7): no row
+        shown = C.on_our_driver() or self.card.has(C.DAC_FILTER)
+        for w in self.filter_head + (self.filter,):
+            w.setVisible(shown)
 
     def _refresh_hp_gain(self):
         has = self.card.has(C.HP_GAIN)
@@ -1492,6 +1515,10 @@ class PlaybackPage(Page):
         has = self.card.has(C.OPTICAL_OUT)
         self.optical_box.setVisible(has)
         self.optical_missing.setVisible(not has)
+        if not C.on_our_driver():
+            self.optical_missing.setText(
+                "Optical out is the card's digital (S/PDIF) output in PipeWire. The app has "
+                "no optical settings for the kernel's ca0132 driver yet.")
         untested = has and C.untested(C.OPTICAL_OUT)
         self.optical_untested.setVisible(untested)
         if untested:
@@ -2275,8 +2302,9 @@ class SpeakerSetup(QWidget):
         # calibration
         bl.addSpacing(8)
         h = QHBoxLayout()
-        h.addWidget(label("Speaker Calibration", "sectionTitle"))
-        h.addWidget(info_button(CALIBRATION_TIP))
+        self.cal_head = (label("Speaker Calibration", "sectionTitle"), info_button(CALIBRATION_TIP))
+        for w in self.cal_head:
+            h.addWidget(w)
         h.addStretch()
         self.reset = QPushButton("Reset")
         self.reset.setToolTip("Every speaker back to 0 dB and 0 cm")
@@ -2286,8 +2314,9 @@ class SpeakerSetup(QWidget):
         cg = QGridLayout()
         cg.setHorizontalSpacing(14)
         cg.setVerticalSpacing(6)
-        cg.addWidget(label("Level", "muted"), 0, 1, 1, 2)
-        cg.addWidget(label("Distance", "muted"), 0, 3, 1, 2)
+        self.cal_cols = (label("Level", "muted"), label("Distance", "muted"))
+        cg.addWidget(self.cal_cols[0], 0, 1, 1, 2)
+        cg.addWidget(self.cal_cols[1], 0, 3, 1, 2)
         self.rows = {}
         for r, ch in enumerate(C.SPEAKER_CHANNELS, 1):
             name = label(CHANNEL_LABELS[ch])
@@ -2433,9 +2462,14 @@ class SpeakerSetup(QWidget):
             cm = card.get(C.speaker_distance(ch), 0) or 0
             self._show(dist, cm)
             delay.setText(self._delay_text(cm))
+        # the kernel's ca0132 has bass redirection but no speaker levels or
+        # distances: no calibration there (ours always shows it)
+        cal = C.on_our_driver() or any(card.has(C.speaker_level(ch)) for ch in self.rows)
+        for w in self.cal_head + self.cal_cols + (self.reset,):
+            w.setVisible(cal)
         notes = [f"Speakers outside your {cfg} Speaker Config are greyed out; "
                  "change it on the Speakers/Headphones tab."
-                 if len(used) < len(C.SPEAKER_CHANNELS) else ""]
+                 if cal and len(used) < len(C.SPEAKER_CHANNELS) else ""]
         top = max((r[1].maximum() for ch, r in self.rows.items() if card.has(C.speaker_level(ch))),
                   default=12)
         if top <= 0:
@@ -2491,7 +2525,8 @@ class VoiceClarity(QWidget):
             t.setToolTip(tip)
             g.addWidget(t, r, 1)
             self.fx[name] = (sw, t)
-        g.addWidget(label("Mic EQ"), len(self.EFFECTS), 1)
+        self.miceq_lbl = label("Mic EQ")
+        g.addWidget(self.miceq_lbl, len(self.EFFECTS), 1)
         self.miceq = QComboBox()
         self.miceq.setMinimumWidth(360)
         self.miceq.activated.connect(lambda i: self._set(C.VC_MICEQ, i))
@@ -2639,6 +2674,14 @@ class VoiceClarity(QWidget):
         eq = self.card.get(C.VC_MICEQ, 0) or 0
         self.miceq.setCurrentIndex(eq)
         self.miceq.setEnabled(on)
+        if not C.on_our_driver():
+            # the kernel's ca0132: only the effects it has (Echo Cancellation
+            # on the Recon3Di only), and no Mic EQ
+            for name, (sw, t) in self.fx.items():
+                sw.setVisible(self.card.has(name))
+                t.setVisible(self.card.has(name))
+            for w in (self.miceq_lbl, self.miceq):
+                w.setVisible(self.card.has(C.VC_MICEQ))
         self._build_morphs(self.card.items(C.VC_MORPH))
         morph = self.card.get(C.VC_MORPH, 0) or 0
         b = self.morphs.button(morph)
@@ -2656,6 +2699,8 @@ class VoiceClarity(QWidget):
             note = ("Changes apply when a recording starts (or at once on a 48 kHz recording "
                     "already running). With an effect on the mic records at 48 kHz, as a "
                     "wideband voice (up to 8 kHz): for calls and chat, not music.")
+        if on and not C.on_our_driver():
+            note = "On: the card's voice processing works on the mic."   # ours' timing isn't ca0132's
         self.note.setText(note)
 
     # --- Voice Morph's Test: 5 s from the mic, then played back
@@ -2955,7 +3000,8 @@ class RecordingPage(Page):
         lr.addWidget(self.listen_lbl)
         lr.addStretch()
         g.addLayout(lr, 4, 1, 1, 2)
-        g.addWidget(label("Quality"), 5, 0)
+        self.mic_quality_lbl = label("Quality")
+        g.addWidget(self.mic_quality_lbl, 5, 0)
         qr = QHBoxLayout()
         qr.setSpacing(10)
         self.mic_rate = QComboBox()
@@ -2966,7 +3012,7 @@ class RecordingPage(Page):
         self.mic_depth.activated.connect(self._mic_depth)
         self.mic_depth.setMinimumWidth(110)
         qr.addWidget(self.mic_depth)
-        qr.addWidget(info_button(
+        self.mic_quality_info = info_button(
             "The sample rate the card records the mic input at.\n\n"
             "Automatic lets PipeWire pick (it follows the playback side, usually 48 kHz). "
             "A fixed rate makes the input open at that rate whatever else plays.\n\n"
@@ -2975,7 +3021,8 @@ class RecordingPage(Page):
             "its old rate until it starts again.\n\n"
             "Bit depth: 24-bit, or with driver 0.9.1 or newer also 32-bit, as Windows offers. "
             "32-bit gives full 32-bit samples from the card's DSP; it sounds the same as "
-            "24-bit in practice. It applies from the next recording."))
+            "24-bit in practice. It applies from the next recording.")
+        qr.addWidget(self.mic_quality_info)
         qr.addStretch()
         g.addLayout(qr, 5, 1, 1, 2)
         self.mic_now = label("", "muted")
@@ -3119,7 +3166,7 @@ class RecordingPage(Page):
         self._phantom_style(on)
         jacks = ("The head unit's XLR/TRS and 3.5 mm mic jacks share this input." if C.has_head_unit()
                  else "The card's mic jack.")
-        self.mic_hint.setText(jacks if writable else
+        self.mic_hint.setText(jacks if writable or not C.has_head_unit() else
                               "Phantom power (48V) is the button on the head unit. " + jacks)
 
     def _phantom_style(self, on):
@@ -3250,6 +3297,17 @@ class RecordingPage(Page):
             self.ctx.set_capture_depth(k)
 
     def _refresh_mic_quality(self, n):
+        # the kernel's ca0132: its rates come from the card's codec, not
+        # known here; no rate or depth choice, just what records now
+        ours = C.on_our_driver()
+        for w in (self.mic_quality_lbl, self.mic_rate, self.mic_depth, self.mic_quality_info):
+            w.setVisible(ours)
+        if not ours:
+            live = pipewire.capture_stream()
+            self.mic_now.setText(
+                f"Recording now: {live[0] / 1000:g} kHz · {live[1]} ch" if live
+                else "Not recording right now.")
+            return
         rates = pipewire.mic_rates(n)
         if self.mic_rate.count() == 0:
             self.mic_rate.addItem("Automatic", None)
@@ -3298,6 +3356,9 @@ class RecordingPage(Page):
     def _refresh_inputs(self, n):
         shown = [sec.refresh(n, self.card) for sec in self.inputs]
         self.other_none.setVisible(not any(shown))
+        if not C.on_our_driver():
+            self.other_none.setText("Other inputs (What U Hear, optical in) aren't set up "
+                                    "in this app for the kernel's ca0132 driver yet.")
 
     def _card_monitor(self):
         """The driver's mic monitor (0.12.2), mixed in the DSP: Direct Mode off only.
@@ -3436,7 +3497,7 @@ class RecordingPage(Page):
             self.mic_jack.setText("Line-in / Mic-in jack: " + (
                 "plugged in" if self.card.get(C.CARD_MIC) else "nothing plugged in"))
         raw = self.card.get(C.MIC, 0)
-        self.mic.set_state(raw / 99, muted, "muted" if raw == 0 else f"{C.mic_raw_to_db(raw):+d} dB")
+        self.mic.set_state(raw / 99, muted, C.mic_text(raw))
         self.xlr.set_options(*mic_gain_steps(self.card))
         self.xlr.set_value(str(self.card.get(C.MIC_GAIN, 1)))
 
@@ -3809,11 +3870,10 @@ class MixerPage(Page):
         raw = self.card.get(C.MASTER, 0)
         muted = not self.card.get(C.MASTER_SW, True)
         top = self.card.master_max()
-        self.master.set_state(C.master_raw_to_pct(raw, top), muted,
-                              f"{C.master_raw_to_db(raw, top):.1f} dB" if raw else "−∞ dB")
+        self.master.set_state(C.master_raw_to_pct(raw, top), muted, C.master_text(raw, top))
         mraw = self.card.get(C.MIC, 0)
         mm = pipewire.get_volume(n.source["id"])[1] if n.source else False
-        self.mic.set_state(mraw / 99, mm, "muted" if mraw == 0 else f"{C.mic_raw_to_db(mraw):+d} dB")
+        self.mic.set_state(mraw / 99, mm, C.mic_text(mraw))
         self.xlr.set_options(*mic_gain_steps(self.card))
         self.xlr.set_value(str(self.card.get(C.MIC_GAIN, 1)))
 
@@ -4213,6 +4273,10 @@ class SettingsPage(Page):
             f"PipeWire source: {n.source['name'] if n.source else '—'}",
             f"Sound Blaster Command for Linux {__version__}",
         ]
+        if not C.on_our_driver():
+            # the kernel's ca0132: rates come from the card's codec, and our
+            # driver's options aren't its
+            lines[2:5] = ["Rates and bit depths: set by the card (the kernel's ca0132 driver)"]
         self.info.setText("<br>".join(lines))
         self.rates_banner.setVisible(rates == "0")
         self.phantom_box.setVisible(self.card.has(C.HU_PHANTOM) and self.card.writable(C.HU_PHANTOM))

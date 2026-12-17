@@ -292,7 +292,7 @@ C.dsp_path_ready = lambda: DSP_PATH["ready"]
 DRIVER = {"loaded": True, "listed": True}   # /sys/module/snd_hda_codec_creative_ae9, /proc/asound/AE9
 C._module_loaded = lambda path: DRIVER["loaded"]
 C.card_listed = lambda card_id="AE9": DRIVER["listed"]
-C.reload_tool = lambda: "/usr/bin/ae9-reload" if DRIVER["reload_tool"] else None
+C._which_reload = lambda: "/usr/bin/ae9-reload" if DRIVER["reload_tool"] else None
 # ae9-reload's notice (driver 0.12.13): a temp file, never the real runtime dir
 RELOAD_NOTICE = os.path.join(_TMP, "ae9-reload")
 C.reload_notice_path = lambda: RELOAD_NOTICE

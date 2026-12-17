@@ -349,7 +349,13 @@ NAV_BOTTOM = [("Settings", "settings", pages.SettingsPage)]
 # count as there, so the AE-9 shows every page as before.
 
 
+# Pages only our driver has: the kernel's ca0132 has no Scout Mode.
+OUR_DRIVER_PAGES = {"Scout Mode"}
+
+
 def page_offered(entry):
+    if entry[0] in OUR_DRIVER_PAGES and not C.on_our_driver():
+        return False
     return len(entry) < 4 or bool(C.feature(entry[3], True))
 
 def nav_qss():
@@ -1040,7 +1046,7 @@ class MainWindow(QMainWindow):
         raw = self.card.get(C.MASTER, 0)
         top = self.card.master_max()
         self.vol.set_state(C.master_raw_to_pct(raw, top), not self.card.get(C.MASTER_SW, True))
-        self.vol.setToolTip(C.volume_tip(C.master_raw_to_db(raw, top)))
+        self.vol.setToolTip(C.volume_tip(C.master_raw_to_db(raw, top) if C.on_our_driver() else None))
         self.mic.set_state(self.card.get(C.MIC, 0) / 99, self.mic.btn.isChecked())
 
     def closeEvent(self, e):
