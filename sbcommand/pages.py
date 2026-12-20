@@ -283,6 +283,18 @@ class SbxPage(Page):
         self.svmode = Segmented(["Night", "Normal", "Loud"])
         self.svmode.selected.connect(lambda m: self.card.set(C.SV_MODE, m))
         self.effects["Smart Volume"].layout().addWidget(self.svmode, 0, Qt.AlignHCenter)
+        # X-Bass's own crossover (the kernel's ca0132 driver): below it, bass
+        # goes to the effect
+        self.bass_xover = QSpinBox()
+        self.bass_xover.setRange(10, 1000)
+        self.bass_xover.setSingleStep(10)
+        self.bass_xover.setSuffix(" Hz")
+        self.bass_xover.setPrefix("Crossover ")
+        self.bass_xover.setKeyboardTracking(False)
+        self.bass_xover.setToolTip("Bass works on the sound below this frequency")
+        self.bass_xover.valueChanged.connect(lambda hz: self.card.set(C.FX_BASS_XOVER, hz))
+        self.effects["Bass"].layout().addWidget(self.bass_xover, 0, Qt.AlignHCenter)
+        self.bass_xover.hide()
         self.lay.addLayout(row)
         self.lay.addStretch()
         self._profiles_shown = None
@@ -393,6 +405,12 @@ class SbxPage(Page):
             on, lvl = snap["fx"][e]
             ec.set_state(on, lvl)
         self.svmode.set_value(snap["sv_mode"])
+        has_xover = self.card.has(C.FX_BASS_XOVER)
+        self.bass_xover.setVisible(has_xover)
+        if has_xover:
+            self.bass_xover.blockSignals(True)
+            self.bass_xover.setValue(int(self.card.get(C.FX_BASS_XOVER, 80) or 80))
+            self.bass_xover.blockSignals(False)
 
 
 # =====================================================================================
@@ -2504,7 +2522,10 @@ class VoiceClarity(QWidget):
                (C.VC_NR, "Noise Reduction",
                 "Lowers steady background noise (fans, hum). Thins the lows a little, as on "
                 "Windows."),
-               (C.VC_SVM, "Smart Volume", "Evens out the mic level: quiet speech up, loud down.")]
+               (C.VC_SVM, "Smart Volume", "Evens out the mic level: quiet speech up, loud down."),
+               (C.VC_FOCUS, "Voice Focus",
+                "Keeps the voice in front of the mic and lowers sound from the sides "
+                "(the kernel's ca0132 driver).")]
 
     def __init__(self, ctx, card):
         super().__init__()
@@ -2697,6 +2718,10 @@ class VoiceClarity(QWidget):
                 t.setVisible(self.card.has(name))
             for w in (self.miceq_lbl, self.miceq):
                 w.setVisible(self.card.has(C.VC_MICEQ))
+        # Voice Focus: only the cards that have it (ca0132's), never a greyed row
+        sw, t = self.fx[C.VC_FOCUS]
+        sw.setVisible(self.card.has(C.VC_FOCUS))
+        t.setVisible(self.card.has(C.VC_FOCUS))
         self._build_morphs(self.card.items(C.VC_MORPH))
         morph = self.card.get(C.VC_MORPH, 0) or 0
         b = self.morphs.button(morph)

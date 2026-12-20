@@ -92,6 +92,40 @@ class RecordingTest(Ca0132Case):
         self.assertEqual(C.mic_text(0), "muted")
 
 
+class VoiceFocusTest(Ca0132Case):
+    """ca0132's Voice Focus: a Voice Clarity effect, written to its control."""
+
+    def test_shown_and_written(self):
+        pg = self.page(pages.RecordingPage)
+        pg.show_tab(1, save=False)
+        vc = pg.vc
+        vc.refresh()
+        sw, t = vc.fx[C.VC_FOCUS]
+        self.assertTrue(shown(sw))
+        self.assertTrue(sw.isChecked())                    # the driver's start
+        self.card.set(C.VC, True)
+        vc.refresh()
+        sw.setChecked(False)
+        S.process()
+        self.assertFalse(self.mixer.get("FX: Voice Focus Capture Switch"))
+        self.assertTrue(C.vc_in_use(self.card))
+
+
+class XBassCrossoverTest(Ca0132Case):
+    """X-Bass's own crossover, under Bass on the SBX page: value v is v * 10 Hz."""
+
+    def test_reads_and_writes_hz(self):
+        self.assertEqual(self.card.get(C.FX_BASS_XOVER), 80)    # the driver's 8
+        pg = self.page(pages.SbxPage)
+        pg.refresh()
+        self.assertTrue(shown(pg.bass_xover))
+        self.assertEqual(pg.bass_xover.value(), 80)
+        pg.bass_xover.setValue(120)
+        S.process()
+        self.assertEqual(self.mixer.get("FX: X-Bass Crossover Playback Volume"), 12)
+        self.assertEqual(self.card.get(C.FX_BASS_XOVER), 120)
+
+
 class Recon3DiVoiceTest(Ca0132Case):
     model = "r3di"
     fixture = kt.R3DI_CARD
@@ -149,6 +183,21 @@ class DriverFixesTest(Ca0132Case):
         self.assertEqual(C.master_text(33, top), "33%")
         self.assertAlmostEqual(C.master_raw_to_pct(33, top), 1 / 3)
         self.assertEqual(C.master_pct_to_raw(2 / 3, top), 66)
+
+
+class AE9NoCa0132ControlsTest(S.AppTestCase):
+    """The AE-9 has neither: no greyed Voice Focus row, no crossover box."""
+    live = True     # the card as the driver has it today (Voice Clarity, 0.12.2+)
+
+    def test_hidden(self):
+        pg = self.page(pages.RecordingPage)
+        pg.show_tab(1, save=False)
+        pg.vc.refresh()
+        self.assertFalse(shown(pg.vc.fx[C.VC_FOCUS][0]))
+        self.assertTrue(shown(pg.vc.fx[C.VC_NR][0]))
+        sbx = self.page(pages.SbxPage)
+        sbx.refresh()
+        self.assertFalse(shown(sbx.bass_xover))
 
 
 class AE9UnchangedTest(S.AppTestCase):

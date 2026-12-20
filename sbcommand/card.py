@@ -80,6 +80,7 @@ EQ_PREGAIN = "EQ Pre-gain Volume"
 # done by the DSP, so inactive in Direct Mode. Raw values are the units.
 BASS_REDIRECT = "Bass Redirect Switch"
 BASS_XOVER = "Bass Redirect Crossover"            # Hz, 50..200 in 10s
+FX_BASS_XOVER = "FX Bass Crossover"               # Hz: X-Bass's own crossover (ca0132 only)
 BASS_SUB_BOOST = "Bass Redirect Sub Boost Switch"  # on/off (driver 0.10.1+)
 # Driver 0.10.0 had the boost as a -12..+12 dB int by mistake (Creative's
 # BassManagement_SubwooferBoost is a bool): 0 = off, SUB_BOOST_OLD_ON = on.
@@ -106,6 +107,7 @@ VC_AEC = "Acoustic Echo Cancellation Capture Switch"
 VC_NR = "Noise Reduction Capture Switch"
 VC_NR_LEVEL = "Noise Reduction Capture Volume"   # the AE-7 (driver 0.14.1): 0..100, Low..High
 VC_SVM = "Mic Smart Volume Capture Switch"
+VC_FOCUS = "Voice Focus Capture Switch"   # the kernel's ca0132 (our driver has none)
 VC_MICEQ = "Mic EQ Capture Enum"
 VC_MORPH = "Voice Morphing Capture Enum"
 
@@ -124,7 +126,7 @@ def vc_in_use(card, change=None):
     if not card.has(VC):
         return False
     change = change or {}
-    return any(bool(change.get(n, card.get(n, 0))) for n in (VC, VC_AEC, VC_NR, VC_SVM, VC_MICEQ, VC_MORPH))
+    return any(bool(change.get(n, card.get(n, 0))) for n in (VC, VC_AEC, VC_NR, VC_SVM, VC_FOCUS, VC_MICEQ, VC_MORPH))
 # where ae9-get-firmware puts Creative's headphone curves (it checks the same);
 # firmware/updates/ first, as the kernel does (Arch installs there: AE-5/AE-7 clash)
 HP_DIRS = ("/etc/firmware", "/lib/firmware/updates", "/usr/lib/firmware/updates",
@@ -282,6 +284,8 @@ CA0132_NAMES = {
     VC_AEC: "FX: Echo Cancellation Capture Switch",
     VC_NR: "FX: Noise Reduction Capture Switch",
     VC_SVM: "FX: Mic SVM Capture Switch",
+    VC_FOCUS: "FX: Voice Focus Capture Switch",
+    FX_BASS_XOVER: "FX: X-Bass Crossover Playback Volume",
     VC_MORPH: "VoiceFX Capture Switch",
     # 0 / 10 / 20 / 30 dB as an enum: its index is our 0..3 (MIC_GAIN_LABELS)
     MIC_GAIN: "Mic Boost Capture Switch",
@@ -304,6 +308,7 @@ for _i, _b in enumerate(EQ_BANDS):
 #   - Bass Redirection Crossover: float_xbass_xover_lookup[value], 10 Hz
 #     steps from 10 Hz, so value v is (v + 1) * 10 Hz (X-Bass's own
 #     crossover indexes value - 1; this one doesn't); ours is in Hz;
+#   - X-Bass Crossover: the same table at value - 1, so value v is v * 10 Hz;
 #   - Capture Volume: ca0132's HD-audio amp (0..90 in the kit's fixture, a
 #     guess there), ours 0..99: scaled by the control's own top. Its dB
 #     comes from the codec's amp caps, not known without a card.
@@ -318,6 +323,8 @@ def _mic_top(card):
 CA0132_VALUES = {
     BASS_XOVER: (lambda card, hz: max(1, min(100, int(round(hz / 10)) - 1)),
                  lambda card, v: (v + 1) * 10),
+    FX_BASS_XOVER: (lambda card, hz: max(1, min(100, int(round(hz / 10)))),
+                    lambda card, v: v * 10),
     MIC: (lambda card, v: int(round(v * _mic_top(card) / 99)),
           lambda card, v: int(round(v * 99 / _mic_top(card)))),
 }

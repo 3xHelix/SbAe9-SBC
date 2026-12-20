@@ -5,6 +5,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- ca0132 cards: Voice Focus on Recording → Voice Clarity, and X-Bass's own
+  crossover under Bass on the SBX page.
 - Cards on the kernel's ca0132 driver (Sound Blaster Z, ZxR, Recon3D,
   Recon3Di, and an AE-5 or AE-7 left on it), experimental: a switch in
   Settings → Application → Cards. With no other card, the no-card screen
