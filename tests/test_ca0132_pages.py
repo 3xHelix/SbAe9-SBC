@@ -145,10 +145,10 @@ class DriverFixesTest(Ca0132Case):
 
     def test_master_linear_in_percent(self):
         top = self.card.master_max()
-        self.assertEqual(top, 90)
-        self.assertEqual(C.master_text(45, top), "50%")
-        self.assertAlmostEqual(C.master_raw_to_pct(45, top), 0.5)
-        self.assertEqual(C.master_pct_to_raw(0.5, top), 45)
+        self.assertEqual(top, 99)                    # the real HD-audio amp: 0..99
+        self.assertEqual(C.master_text(33, top), "33%")
+        self.assertAlmostEqual(C.master_raw_to_pct(33, top), 1 / 3)
+        self.assertEqual(C.master_pct_to_raw(2 / 3, top), 66)
 
 
 class AE9UnchangedTest(S.AppTestCase):

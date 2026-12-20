@@ -151,9 +151,9 @@ class ValuesTest(Ca0132Case):
         self.assertEqual(self.mixer.get("Bass Redirection Crossover"), 100)
 
     def test_mic_level_scaled_to_the_controls_top(self):
-        self.assertEqual(self.card.get(C.MIC), 99)            # 90 of 90
+        self.assertEqual(self.card.get(C.MIC), 99)            # 99 of 99 (the real amps' top)
         self.card.set(C.MIC, 66)
-        self.assertEqual(self.mixer.get_all("Capture Volume"), [60, 60])   # both channels
+        self.assertEqual(self.mixer.get_all("Capture Volume"), [66, 66])   # both channels
         self.assertEqual(self.card.get(C.MIC), 66)
         self.assertEqual(self.card.write(C.MIC, 0), 0)
         self.assertEqual(self.mixer.get("Capture Volume"), 0)
