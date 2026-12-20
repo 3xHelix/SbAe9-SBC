@@ -3,25 +3,24 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.28.0 (2026-12-20)
 
-- ca0132 cards: Voice Focus on Recording → Voice Clarity, and X-Bass's own
-  crossover under Bass on the SBX page.
 - Cards on the kernel's ca0132 driver (Sound Blaster Z, ZxR, Recon3D,
   Recon3Di, and an AE-5 or AE-7 left on it), experimental: a switch in
   Settings → Application → Cards. With no other card, the no-card screen
   finds one and offers to try it. If such a card stops answering, the window
   no longer shows our driver's reload steps.
-- Sound BlasterX AE-5 / AE-5 Plus (experimental): the app manages one on
-  our driver from 0.15.0 (opt-in with `sudo ae9-ae5-enable`). With the
-  support off, the no-card screen says how to turn it on.
-- AE-7: the Recording page no longer offers an optical input the card
-  doesn't have.
-- Kit 0.7.3 and 0.7.4.
+- ca0132 cards: Voice Focus on Recording → Voice Clarity, and X-Bass's own
+  crossover under Bass on the SBX page.
+- Ready for the Sound BlasterX AE-5 / AE-5 Plus once SbAe9-Drv 0.15.0
+  supports it (experimental).
 - With no card found, the window reads "No Sound Blaster Detected." instead of
   asking for an AE-9.
+- AE-7: the Recording page no longer offers an optical input the card
+  doesn't have.
 - AE-7: the Recording page no longer says phantom power is a button on the
   head unit (the AE-7 has no head unit).
+- Kit 0.7.3 and 0.7.4.
 
 ## 0.27.0 (2026-12-16)
 

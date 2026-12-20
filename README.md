@@ -13,7 +13,9 @@ switches and tunes them.
 This release pairs with
 [SbAe9-Drv v0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1).
 It also runs the **Sound Blaster AE-7** with the driver's experimental AE-7
-support (see [below](#sound-blaster-ae-7-experimental)).
+support (see [below](#sound-blaster-ae-7-experimental)), and, as an
+experimental option, cards on the kernel's own ca0132 driver (see
+[below](#cards-on-the-kernels-ca0132-driver-experimental)).
 
 ---
 
@@ -83,6 +85,26 @@ card.
 With an AE-9 and an AE-7 in the same machine, the card name at the top left
 picks the card to manage. Sample rate, quantum and encoder picks are kept
 per card.
+
+---
+
+## Cards on the kernel's ca0132 driver (experimental)
+
+The Sound Blaster Z, ZxR, Recon3D and Recon3Di, and an AE-5 or AE-7 that
+SbAe9-Drv doesn't run, play through the Linux kernel's own driver (ca0132).
+The app can manage them too: turn on Settings → Application → Cards → "Also
+manage cards on the kernel's ca0132 driver (experimental)", or press **Try
+it** on the window's no-card screen when it finds one.
+
+It then shows what that driver offers: SBX effects, the EQ, the X-Bass
+crossover, bass redirection, headphone or speaker output, Voice Clarity
+(with Voice Focus), the mic and its boost, and the AE-5's headphone gain and
+filter. It leaves out what that driver doesn't have: Direct Mode, the
+sample-rate and bit-depth choices (the card sets those), speaker
+calibration, Scout Mode, Mic EQ. Levels read as a percentage. A card on
+SbAe9-Drv always comes first.
+
+So far this has been tried on one AE-5 Plus; the other cards are untested.
 
 ---
 
@@ -348,7 +370,7 @@ ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
 python3 -m unittest discover -s tests
 ```
 
-About 620 tests, done in under a minute, no card needed. They run
+About 690 tests, done in under a minute, no card needed. They run
 against a fake AE-9 and a fake PipeWire with settings in a temp folder, so
 nothing touches your card, your PipeWire or `~/.config`.
 
