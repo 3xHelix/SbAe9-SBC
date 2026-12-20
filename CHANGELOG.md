@@ -15,7 +15,7 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   support off, the no-card screen says how to turn it on.
 - AE-7: the Recording page no longer offers an optical input the card
   doesn't have.
-- Kit 0.7.3.
+- Kit 0.7.3 and 0.7.4.
 - With no card found, the window reads "No Sound Blaster Detected." instead of
   asking for an AE-9.
 - AE-7: the Recording page no longer says phantom power is a button on the

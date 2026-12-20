@@ -129,8 +129,23 @@ class DeviceTest(AE5Case):
         self.assertTrue(C.locked_on(C.HP_VIRT))
         self.assertTrue(C.mirror_mix())
 
+    def test_mixer_channels(self):
+        pg = self.page(pages.MixerPage)
+        pg.refresh()
+        self.assertTrue(pg.no_chan.isHidden())
+        self.assertEqual(len(pg.chan_sliders), 2)        # Analog Out, stereo
+
+    def test_mic_rates(self):
+        pg = self.page(pages.RecordingPage)
+        pg.refresh()
+        self.assertEqual([pg.mic_rate.itemData(k) for k in range(1, pg.mic_rate.count())
+                          if pg.mic_rate.model().item(k).isEnabled()], [44100, 48000, 96000])
+        self.assertNotIn("0.9.1", pg.mic_now.text())
+
     def test_mixer_names_the_card(self):
         pg = self.page(pages.MixerPage)
+        S.PW.objects = ae5.pw_objects(False)          # no profile set: no channel map
+        self.ctx.pw.refresh()
         pg.refresh()
         self.assertIn("AE-5", pg.no_chan.text())
 
