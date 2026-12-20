@@ -4033,6 +4033,18 @@ class SettingsPage(Page):
         self.hp_notice.toggled.connect(lambda on: ctx.settings.__setitem__("hp_plug_notice", on))
         self.lay.addWidget(self.hp_notice)
 
+        self.lay.addWidget(label("Cards", "sectionTitle"))
+        self.ca0132 = QCheckBox("Also manage cards on the kernel's ca0132 driver (experimental)")
+        self.ca0132.setToolTip("The Sound Blaster Z, ZxR, Recon3D and Recon3Di, and an AE-5 or "
+                               "AE-7 our driver doesn't run")
+        self.ca0132.setChecked(bool(ctx.settings["ca0132_cards"]))
+        self.ca0132.toggled.connect(ctx.set_ca0132_cards)
+        self.lay.addWidget(self.ca0132)
+        self.lay.addWidget(label(
+            "Those cards run on the kernel's own driver, not on SbAe9-Drv. The app shows what "
+            "that driver offers (SBX effects, the EQ, levels, its inputs) and hides the rest. "
+            "A card on our driver still comes first.", "hint", wrap=True))
+
         self.lay.addWidget(label("Start-up", "sectionTitle"))
         self.autostart = QCheckBox("Start Sound Blaster Command when you log in")
         self.autostart.setToolTip("Adds the app to your desktop's autostart "
@@ -4273,6 +4285,9 @@ class SettingsPage(Page):
         return w
 
     def refresh(self):
+        self.ca0132.blockSignals(True)       # the no-card screen's "Try it" turns it on too
+        self.ca0132.setChecked(bool(self.ctx.settings["ca0132_cards"]))
+        self.ca0132.blockSignals(False)
         mod = C.module_version() or "not loaded"
         rates = C.module_param("pcm_rates")
         bits = C.module_param("pcm_bits")
@@ -4300,6 +4315,10 @@ class SettingsPage(Page):
             # the kernel's ca0132: rates come from the card's codec, and our
             # driver's options aren't its
             lines[2:5] = ["Rates and bit depths: set by the card (the kernel's ca0132 driver)"]
+            off = C.waiting()
+            if off and off[0] == C.model().key:      # an AE-7 / AE-5 ours could run
+                cmd = C.ae9.WAITING[off[0]][off[1]][1]
+                lines.append(f"SbAe9-Drv can run this card too (experimental): {cmd}")
         elif C.model().key == "ae5":
             lines.append(AE5_NOTE + (AE5_PLAIN_NOTE if C.board().subsystem == AE5_PLAIN else ""))
         self.info.setText("<br>".join(lines))

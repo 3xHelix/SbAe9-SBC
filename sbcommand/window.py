@@ -298,6 +298,19 @@ class Context(QObject):
         self.settings["card"] = card_id
         self.card.switch_to(card_id)
 
+    def set_ca0132_cards(self, on):
+        """The opt-in for cards on the kernel's ca0132 driver (experimental):
+        on, a ca0132 card opens if no card is open; off, a ca0132 card being
+        managed gives way to ours (or the no-card screen)."""
+        was_ca0132 = self.card.present and not C.on_our_driver()
+        self.settings["ca0132_cards"] = bool(on)
+        C.look_for_ca0132(bool(on))
+        if on and not self.card.present and C.board():
+            self.switch_to_card(C.board().id)
+        elif not on and was_ca0132:
+            self.settings["card"] = None
+            self.card.switch_to(None)
+
     def switch_card_profile(self, nodes, name):
         """Switch the AE-9's card profile, pausing the optical encoder around
         it: the profile is built while nothing holds the optical output."""
@@ -511,6 +524,15 @@ AE5_OFF_TITLE = "Sound BlasterX AE-5 found: its experimental support is off."
 AE5_REBOOT = " Run this in a terminal and reboot to try it (see the driver's docs/AE5.md):"
 AE5_OFF_BAR = "Sound BlasterX AE-5 found: experimental support is off (sudo ae9-ae5-enable)."
 AE5_UNBOUND_BAR = "Sound BlasterX AE-5 found: enabling its support isn't finished (ae9-ae5-enable --status)."
+# A card on the kernel's ca0132 driver while the app's opt-in is off
+CA0132_OFFER_TITLE = "{name} found, on the kernel's ca0132 driver."
+CA0132_OFFER_SUB = ("Sound Blaster Command can manage it in an experimental mode, with what "
+                    "the kernel's driver offers: SBX effects, the EQ, levels and its inputs. "
+                    "Pages for things that driver doesn't have stay hidden.")
+CA0132_OFFER_BAR = "{name} found, on the kernel's ca0132 driver: the app's experimental support for it is off."
+CA0132_NOT_ANSWERING_SUB = ("Changes no longer reach it. Restarting the PC brings it back. The "
+                            "window fills in again once the card is back.")
+CA0132_NOT_ANSWERING_BAR = "The sound card stopped answering. Restart the PC to bring it back."
 WAITING_SCREEN = {"ae7": (AE7_OFF_TITLE, AE7_REBOOT), "ae5": (AE5_OFF_TITLE, AE5_REBOOT)}
 NO_DRIVER = ("The AE-9 driver (snd-hda-codec-creative-ae9) isn't loaded. "
              "Install or load it, and the card shows up here.")
@@ -521,13 +543,16 @@ def no_card_reason(card):
     if card.reloading:
         return RELOADING_BAR
     if not card.answering:
-        return NOT_ANSWERING_BAR
+        return NOT_ANSWERING_BAR if C.on_our_driver() else CA0132_NOT_ANSWERING_BAR
     off = C.waiting()
     if off:
         key, state = off
         if key == "ae5":
             return AE5_UNBOUND_BAR if state == "unbound" else AE5_OFF_BAR
         return AE7_PARKED_BAR if state == "parked" else AE7_OFF_BAR
+    other = C.ca0132_found()
+    if other:
+        return CA0132_OFFER_BAR.format(name=other[0].name)
     return NO_CARD if C.driver_loaded() else C.for_card(NO_DRIVER)
 
 
@@ -546,6 +571,19 @@ class NoCardPage(QWidget):
         self.sub = label(NO_CARD_SUB, "muted", wrap=True)
         self.sub.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.sub)
+
+        # a card on the kernel's ca0132 driver, the opt-in off: try it
+        row = QHBoxLayout()
+        row.addStretch()
+        self.ca0132_btn = QPushButton("Try it (experimental)")
+        self.ca0132_btn.setObjectName("accentButton")
+        self.ca0132_btn.setCursor(Qt.PointingHandCursor)
+        self.ca0132_btn.setToolTip("The same as Settings → Application → Cards; turn it off "
+                                   "there again")
+        row.addWidget(self.ca0132_btn)
+        row.addStretch()
+        lay.addLayout(row)
+        self.ca0132_btn.hide()
 
         # not answering: how to reload the driver
         self.steps_box = QWidget()
@@ -574,6 +612,9 @@ class NoCardPage(QWidget):
         lay.addStretch()
 
     def show_state(self, answering, reloading=False):
+        self.ca0132_btn.hide()
+        self.steps.show()
+        self.copy_btn.show()
         if reloading:
             self.title.setText(C.for_card(RELOADING_TITLE))
             self.sub.setText(RELOADING_SUB)
@@ -589,6 +630,21 @@ class NoCardPage(QWidget):
             self.steps.setText(command)
             self.copy_btn.setText("Copy command")
             self.steps_box.setVisible(True)
+            return
+        other = C.ca0132_found() if answering else []
+        if other:
+            self.title.setText(CA0132_OFFER_TITLE.format(name=other[0].name))
+            self.sub.setText(CA0132_OFFER_SUB)
+            self.steps_box.hide()
+            self.ca0132_btn.show()
+            return
+        if not answering and not C.on_our_driver():
+            # the kernel's ca0132: our reload steps don't apply; just Try again
+            self.title.setText(C.for_card(NOT_ANSWERING_TITLE))
+            self.sub.setText(CA0132_NOT_ANSWERING_SUB)
+            self.steps.hide()
+            self.copy_btn.hide()
+            self.steps_box.show()
             return
         self.title.setText(C.for_card(NO_CARD_TITLE if answering else NOT_ANSWERING_TITLE))
         tool = None if answering else C.reload_tool()
@@ -792,6 +848,7 @@ class MainWindow(QMainWindow):
         mid.addWidget(side)
         self.no_card = NoCardPage()
         self.no_card.retry_btn.clicked.connect(self.card.retry)
+        self.no_card.ca0132_btn.clicked.connect(lambda: ctx.set_ca0132_cards(True))
         self.body = QStackedWidget()
         self.body.addWidget(self.stack)
         self.body.addWidget(self.no_card)

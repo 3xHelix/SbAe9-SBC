@@ -5,6 +5,11 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Cards on the kernel's ca0132 driver (Sound Blaster Z, ZxR, Recon3D,
+  Recon3Di, and an AE-5 or AE-7 left on it), experimental: a switch in
+  Settings → Application → Cards. With no other card, the no-card screen
+  finds one and offers to try it. If such a card stops answering, the window
+  no longer shows our driver's reload steps.
 - Sound BlasterX AE-5 / AE-5 Plus (experimental): the app manages one on
   our driver from 0.15.0 (opt-in with `sudo ae9-ae5-enable`). With the
   support off, the no-card screen says how to turn it on.

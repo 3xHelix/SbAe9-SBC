@@ -986,6 +986,14 @@ def cards():
     return _found[0]
 
 
+def ca0132_found():
+    """The cards on the kernel's ca0132 driver the opt-in would add, while
+    it's off ([] with it on): what the no-card screen offers to try."""
+    if ae9.boards.CA0132 in _drivers[0]:
+        return []
+    return ae9.find_cards(drivers=(ae9.boards.CA0132,))
+
+
 def look_for_ca0132(on):
     """Also find cards on the kernel's ca0132 driver (the opt-in), or not.
     A change takes effect at the next cards() call."""
