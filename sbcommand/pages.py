@@ -63,6 +63,12 @@ def info_button(text, tip=None):
     return b
 
 
+def khz_span(rates):
+    """Rates as kHz text: "48", "44.1–96"."""
+    lo, hi = min(rates) / 1000, max(rates) / 1000
+    return f"{lo:g}" if lo == hi else f"{lo:g}–{hi:g}"
+
+
 def hline():
     f = QFrame()
     f.setObjectName("sideSep")
@@ -1021,7 +1027,9 @@ class PlaybackPage(Page):
         if C.module_param("pcm_rates") == "0" and C.is_ae9():
             note = "High rates are off in the driver (pcm_rates=0; see Settings → Device)."
         elif not direct:
-            note = "DSP mode runs at 48 or 96 kHz." if C.dsp_96k() else "DSP mode runs at 48 kHz."
+            dsp = C.board_rates("dsp_rates")
+            note = (f"DSP mode runs at {khz_span(dsp)} kHz." if dsp
+                    else "DSP mode runs at 48 or 96 kHz." if C.dsp_96k() else "DSP mode runs at 48 kHz.")
         elif n.stream_layout() == "surround":
             note = f"5.1 plays at {'/'.join(f'{r / 1000:g}' for r in ctx.rate_set())} kHz"
             stereo = [r for r in offered if r not in ctx.rate_set()]
@@ -1914,6 +1922,13 @@ def output_name(node):
 # dsp_96k, wuh_96k, pcm_176k4, dac_441, ...) are on for good from 0.12.11, so
 # the rate lines above the options already say what they did.
 DEVICE_PARAMS = ("pcm_rates", "pcm_bits", "surround")
+# The AE-5 / AE-5 Plus on our driver (0.15.0): experimental, and a warm
+# restart into Windows leaves it distorted until the PC is powered off (both
+# drivers; from SBAE9's card tests)
+AE5_NOTE = ("The AE-5 support is experimental. After restarting from Linux into Windows "
+            "the card can sound distorted until the PC is fully powered off (PSU switch).")
+AE5_PLAIN = 0x0051     # the AE-5 (0x0191: the AE-5 Plus, the card it was tested on)
+AE5_PLAIN_NOTE = " It has been tested on an AE-5 Plus only, not yet on the plain AE-5."
 
 INPUT_RATES = (48000, 96000)   # What U Hear: 48, or 96 kHz too (C.wuh_96k)
 
@@ -2740,7 +2755,8 @@ class InputSection(QWidget):
         super().__init__()
         self.profile = profile      # driver 0.11.0+'s card profile makes this source
         self.key, self.default_name, self.device = key, default_name, device
-        self.about, self.conf, self.title = about, conf, title
+        self.about = self.about_ae9 = about
+        self.conf, self.title = conf, title
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 10)
         lay.setSpacing(6)
@@ -2876,8 +2892,14 @@ class InputSection(QWidget):
         """Show this input if PipeWire lists it or the driver has it. Returns
         whether it's shown."""
         self.node = getattr(n, self.key)
+        whu = self.key == "what_u_hear" and C.board_rates("whu_rates")
+        if whu:
+            self.about = self.about_ae9.replace(
+                "48 or 96 kHz (96 kHz with driver 0.9.5+)", f"{khz_span(whu)} kHz")
+        else:
+            self.about = self.about_ae9
         has = bool(self.node) or C.has_capture_pcm(self.device) or (
-            self.key == "optical_in" and card.has(C.OPTICAL_OUT))
+            self.key == "optical_in" and card.has(C.OPTICAL_OUT) and C.feature("optical_in", True))
         self.setVisible(has)
         if not has:
             return False
@@ -3348,7 +3370,7 @@ class RecordingPage(Page):
         if live:
             ch = {1: "mono", 2: "stereo"}.get(live[1], f"{live[1]} ch")
             self.mic_now.setText(f"Recording now: {live[0] / 1000:g} kHz · {bits} · {ch}")
-        elif max(rates) < 96000:
+        elif max(rates) < 96000 and not C.board_rates("mic_rates"):
             self.mic_now.setText("This driver records at 48 kHz (96 kHz needs driver 0.9.1 or newer).")
         else:
             self.mic_now.setText("Not recording right now.")
@@ -3809,6 +3831,7 @@ class MixerPage(Page):
             self.chan_sliders.append(sl)
             self.chan_vals.append(val)
         self.chan_map = list(chmap)
+        self.no_chan.setText(C.for_card("No AE-9 output in PipeWire."))
         self.no_chan.setVisible(not chmap)
 
     def _channel_moved(self, i, v):
@@ -4277,6 +4300,8 @@ class SettingsPage(Page):
             # the kernel's ca0132: rates come from the card's codec, and our
             # driver's options aren't its
             lines[2:5] = ["Rates and bit depths: set by the card (the kernel's ca0132 driver)"]
+        elif C.model().key == "ae5":
+            lines.append(AE5_NOTE + (AE5_PLAIN_NOTE if C.board().subsystem == AE5_PLAIN else ""))
         self.info.setText("<br>".join(lines))
         self.rates_banner.setVisible(rates == "0")
         self.phantom_box.setVisible(self.card.has(C.HU_PHANTOM) and self.card.writable(C.HU_PHANTOM))

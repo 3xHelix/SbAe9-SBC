@@ -484,7 +484,7 @@ def blur_behind(win):
 TitleBar, EdgeGrip = frame.TitleBar, frame.EdgeGrip
 
 
-NO_CARD_TITLE = "Please connect a Sound Blaster AE-9."
+NO_CARD_TITLE = "No Sound Blaster Detected."
 NO_CARD = "Your audio device cannot be detected. Please check your connection."
 NO_CARD_SUB = "The window fills in as soon as the card appears."
 NOT_ANSWERING_TITLE = "The Sound Blaster AE-9 stopped answering."
@@ -506,6 +506,12 @@ AE7_REBOOT = " Run this in a terminal and reboot to try it (see the driver's doc
 AE7_CHECK = " This command says what's missing:"
 AE7_PARKED_BAR = "Sound Blaster AE-7 found, parked (no driver): experimental support is off (sudo ae9-ae7-enable)."
 AE7_OFF_BAR = "Sound Blaster AE-7 found: experimental support is off (sudo ae9-ae7-enable)."
+# An AE-5 / AE-5 Plus the same (driver 0.15.0); its support off parks nothing
+AE5_OFF_TITLE = "Sound BlasterX AE-5 found: its experimental support is off."
+AE5_REBOOT = " Run this in a terminal and reboot to try it (see the driver's docs/AE5.md):"
+AE5_OFF_BAR = "Sound BlasterX AE-5 found: experimental support is off (sudo ae9-ae5-enable)."
+AE5_UNBOUND_BAR = "Sound BlasterX AE-5 found: enabling its support isn't finished (ae9-ae5-enable --status)."
+WAITING_SCREEN = {"ae7": (AE7_OFF_TITLE, AE7_REBOOT), "ae5": (AE5_OFF_TITLE, AE5_REBOOT)}
 NO_DRIVER = ("The AE-9 driver (snd-hda-codec-creative-ae9) isn't loaded. "
              "Install or load it, and the card shows up here.")
 
@@ -516,9 +522,12 @@ def no_card_reason(card):
         return RELOADING_BAR
     if not card.answering:
         return NOT_ANSWERING_BAR
-    ae7 = ae9.ae7_waiting()
-    if ae7:
-        return AE7_PARKED_BAR if ae7 == "parked" else AE7_OFF_BAR
+    off = C.waiting()
+    if off:
+        key, state = off
+        if key == "ae5":
+            return AE5_UNBOUND_BAR if state == "unbound" else AE5_OFF_BAR
+        return AE7_PARKED_BAR if state == "parked" else AE7_OFF_BAR
     return NO_CARD if C.driver_loaded() else C.for_card(NO_DRIVER)
 
 
@@ -570,11 +579,13 @@ class NoCardPage(QWidget):
             self.sub.setText(RELOADING_SUB)
             self.steps_box.hide()
             return
-        ae7 = ae9.ae7_waiting() if answering else None
-        if ae7:
-            self.title.setText(AE7_OFF_TITLE)
-            words, command, reboot = ae9.AE7_WAITING[ae7]
-            self.sub.setText(words + (AE7_REBOOT if reboot else AE7_CHECK))
+        off = C.waiting() if answering else None
+        if off:
+            key, state = off
+            title, reboot_words = WAITING_SCREEN[key]
+            self.title.setText(title)
+            words, command, reboot = ae9.WAITING[key][state]
+            self.sub.setText(words + (reboot_words if reboot else AE7_CHECK))
             self.steps.setText(command)
             self.copy_btn.setText("Copy command")
             self.steps_box.setVisible(True)

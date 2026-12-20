@@ -5,6 +5,14 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Sound BlasterX AE-5 / AE-5 Plus (experimental): the app manages one on
+  our driver from 0.15.0 (opt-in with `sudo ae9-ae5-enable`). With the
+  support off, the no-card screen says how to turn it on.
+- AE-7: the Recording page no longer offers an optical input the card
+  doesn't have.
+- Kit 0.7.3.
+- With no card found, the window reads "No Sound Blaster Detected." instead of
+  asking for an AE-9.
 - AE-7: the Recording page no longer says phantom power is a button on the
   head unit (the AE-7 has no head unit).
 

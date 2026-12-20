@@ -955,12 +955,34 @@ _pick = [None]     # the picked card's ALSA id; None: the first
 _drivers = [(ae9.boards.AE,)]
 
 
+# Models the kit keeps reserved (supported=False) until the driver that runs
+# them is out, and how the app tells that driver is here: the AE-5 / AE-5 Plus
+# from driver 0.15.0 (experimental, opt-in ae5=1). Its test builds still say
+# 0.14.1, so the module's ae5 option being on counts too (no 0.14.x has it).
+RESERVED = {"ae5": ((0, 15, 0), "ae5")}
+
+
+def _reserved_ok(c):
+    """A card of a reserved model that our driver really runs (RESERVED);
+    every other card counts as found."""
+    if c.model.supported or c.driver != DRIVER_AE:
+        return True
+    if c.key not in RESERVED:
+        return False
+    version, option = RESERVED[c.key]
+    if ae9.driver_at_least(*version, version=_version() or ""):
+        return True
+    return str(_param(option) or "").strip().upper() in ("1", "Y")
+
+
 def cards():
     """Every card on our driver (sbae9kit Cards, by ALSA card number). The
     driver's "Card Model" names each card when it has one (0.13.0+, read by
-    the kit); the ALSA id, names and PCI subsystem are the fallback."""
+    the kit); the ALSA id, names and PCI subsystem are the fallback. A
+    reserved model (the AE-5) only once our driver runs it (RESERVED)."""
     if not _found:
-        _found.append(ae9.detect_cards(drivers=_drivers[0]))
+        found = ae9.detect_cards(drivers=_drivers[0], supported_only=False)
+        _found.append([c for c in found if _reserved_ok(c)])
     return _found[0]
 
 
@@ -975,7 +997,22 @@ def look_for_ca0132(on):
 
 # An AE-7 our driver doesn't run (0.13.0: experimental, opt-in): the kit's
 # ae9.ae7_waiting() says "kernel", "parked" or "unbound", and
-# ae9.AE7_WAITING[state] gives the words and the command.
+# ae9.AE7_WAITING[state] gives the words and the command. The AE-5 / AE-5
+# Plus the same from driver 0.15.0 (ae9.waiting("ae5"), no "parked"), offered
+# only by a driver that can run it: one with the ae5 option.
+
+
+def waiting():
+    """A card our driver could run but doesn't, its opt-in off: (model key,
+    state) as ("ae7", "parked"), or None. Words: ae9.WAITING[key][state]."""
+    state = ae9.ae7_waiting()
+    if state:
+        return "ae7", state
+    if _param("ae5") is not None:
+        state = ae9.waiting("ae5")
+        if state:
+            return "ae5", state
+    return None
 
 
 def select(card_id):
@@ -1122,7 +1159,7 @@ UNTESTED = {"ae7": (BASS_REDIRECT, OPTICAL_OUT, INPUT_SELECT)}
 # Switches a card keeps on: an off write snaps back (the driver's choice). The
 # AE-7 (0.13.0): Headphone Virtualization stays on; Creative's software turns
 # it off there with SBX Surround off or Direct Mode.
-LOCKED_ON = {"ae7": (HP_VIRT,)}
+LOCKED_ON = {"ae7": (HP_VIRT,), "ae5": (HP_VIRT,)}   # the AE-5 as the AE-7 (SBAE9)
 
 
 def locked_on(name):
@@ -1153,7 +1190,7 @@ def volume_tip(db=None):
 
 # Rates at which a card holds optical silent while Direct Mode plays: the
 # AE-7's S/PDIF transmitter feeds its DAC then (driver 0.14). Not the AE-9.
-OPTICAL_SILENT_DIRECT = {"ae7": (44100, 88200)}
+OPTICAL_SILENT_DIRECT = {"ae7": (44100, 88200), "ae5": (44100, 88200)}   # AE-5: by its design, unmeasured
 
 
 def optical_silent_direct(rate):
@@ -1296,7 +1333,7 @@ def live_has(name):
 # output's stream bit for bit as on the AE-9: the AE-7 (driver 0.14.1).
 # Tested at 44.1 / 48 kHz only; Direct Mode's 44.1 / 88.2 kHz silence of
 # AE-7 Optical Out doesn't touch it.
-MIRROR_MIX = ("ae7",)
+MIRROR_MIX = ("ae7", "ae5")
 
 
 def mirror_mix():
