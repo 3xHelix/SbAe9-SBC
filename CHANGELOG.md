@@ -5,6 +5,10 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Sound BlasterX AE-5 on the kernel's ca0132 driver: a Lighting page for
+  its RGB LED strip (experimental): off, one colour or a gradient, brightness
+  and the number of LEDs. It needs a kernel with the strip's controls.
+- The AE-5 Plus is named as such in the title bar (kit 0.7.6).
 - AE-7 / AE-5: Line Out Virtualization's explanation and its confirmation
   no longer mention the head unit's knob or RCA jacks.
 - AE-9: Listen for the head unit's rear RCA in (Recording → Other Input),

@@ -60,6 +60,11 @@ OPTICAL_IEC958 = "IEC958 Playback Default"
 # always mirror.
 OPTICAL_MIRROR = "Optical Out Mirror Switch"
 IEC958_NONAUDIO = 0x02
+# The AE-5's RGB strip on the kernel's ca0132 (newer kernels only): 100 LEDs
+# x R,G,B bytes, each write one frame to the strip; and how many LEDs it has
+LED_STRIP = "AE-5 LED Strip"
+LED_STRIP_COUNT = "AE-5 LED Strip Count"
+LED_STRIP_MAX = 100
 OPTICAL_OUT_PCM = 4
 BIT_DEPTH = "PCM Bit Depth"
 CAP_BIT_DEPTH = "Capture Bit Depth"       # 24-bit / 32-bit recording (newer drivers), next open             # 24-bit / 32-bit (newer drivers), next stream open
@@ -794,6 +799,40 @@ class AE9(QObject):
         except OSError as e:
             self._read_failed(e)
             return None
+
+    def has_strip(self):
+        """The AE-5's LED strip controls (newer kernels), and a kit that
+        reads and writes bytes controls."""
+        return (self.has(LED_STRIP) and hasattr(self.mixer, "get_bytes")
+                and hasattr(self.mixer, "set_bytes"))
+
+    def strip_colors(self):
+        """The strip's LEDs as (r, g, b), LED_STRIP_MAX of them; None
+        without the control."""
+        if not self.has_strip():
+            return None
+        try:
+            data = bytes(self.mixer.get_bytes(self._name(LED_STRIP)))
+        except OSError as e:
+            self._read_failed(e)
+            return None
+        data = data[:LED_STRIP_MAX * 3].ljust(LED_STRIP_MAX * 3, b"\0")
+        return [tuple(data[i:i + 3]) for i in range(0, len(data), 3)]
+
+    def set_strip_colors(self, colors):
+        """Send the strip (r, g, b) per LED: one frame, the rest dark."""
+        if not self.has_strip():
+            return False
+        data = bytearray(LED_STRIP_MAX * 3)
+        for i, rgb in enumerate(list(colors)[:LED_STRIP_MAX]):
+            data[i * 3:i * 3 + 3] = bytes(max(0, min(255, int(v))) for v in rgb)
+        try:
+            self.mixer.set_bytes(self._name(LED_STRIP), bytes(data))
+            self._set_answering(True)
+            return True
+        except OSError as e:
+            self._write_failed(e)
+            return False
 
     def passthrough(self):
         """Optical out sends non-audio (AC-3 / DTS): None without the control."""

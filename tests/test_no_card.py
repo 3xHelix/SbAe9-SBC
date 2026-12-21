@@ -22,7 +22,10 @@ class NoCardTest(AppTestCase):
         self.assertFalse(w.devices_btn.isVisible())
         self.assertFalse(w.no_card_bar.isVisible())
         self.assertTrue(w.bottom_bar.isVisible())
-        self.assertTrue(all(b.isVisible() for b in w.buttons))
+        # every page the card offers (the AE-9 has no Lighting, the AE-5's)
+        self.assertTrue(all(b.isVisible() for b, e in zip(w.buttons, w.nav_entries)
+                            if window.page_offered(e)))
+        self.assertTrue(all(b.isVisible() for b in w.buttons[len(w.nav_entries):]))
 
     def test_without_the_card_only_my_devices_and_settings(self):
         w = self.window()

@@ -79,6 +79,7 @@ DEFAULTS = {
     "update_last": 0,        # when it last checked (seconds since 1970)
     "update_skip": "",       # a version the user said to skip
     "peq_bands": [],         # "Make custom profile" > Parametric EQ's bands, kept between uses
+    "lighting": {},          # the AE-5's LED strip (Lighting page): mode, colours, brightness
 }
 # (and "cards", written only once another card has a setting: per-card
 # settings of cards other than the AE-9, by ALSA id: {"AE7": {"rate_mode": ...}})

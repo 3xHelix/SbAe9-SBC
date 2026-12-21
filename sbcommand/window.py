@@ -13,6 +13,7 @@ from sbae9kit import ae9, desktop, frame, glass
 
 from . import card as C
 from . import applier, config, encoder, icons, pages, pipewire, profiles, update_ui, updates
+from . import lighting
 from .applier import Applier, Change
 from . import theme as T
 from .widgets import ApplyOverlay, Throttle, VolumeRow, label
@@ -357,6 +358,7 @@ NAV = [
     ("Scout Mode", "scout", pages.ScoutPage),
     ("Encoder", "encoder", pages.EncoderPage, "encoder"),
     ("Mixer", "mixer", pages.MixerPage),
+    ("Lighting", "light", lighting.LightingPage, "lighting"),
 ]
 NAV_BOTTOM = [("Settings", "settings", pages.SettingsPage)]
 # A fourth item names the card-profile feature a page needs (C.feature): the
