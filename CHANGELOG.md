@@ -3,6 +3,16 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- AE-5 Lighting on SbAe9-Drv: every motion now behaves and is timed as on
+  Creative's panel (Solo and Mood static, Cycle's rainbow chase as the
+  default, Wave with Left / Right / Bounce, Pulsate, Aurora), at its real
+  speeds; each motion keeps its own colours and speed; the built-in
+  profiles carry their real colours, speeds and directions. Brightness and
+  a profile colour's own dimming are put in the colours (no driver
+  brightness control); a new strip LED count resets the strip's look.
+
 ## 0.30.0 (2026-12-20)
 
 - AE-7: the Native DSD64 switch (Settings → Device) for driver 0.14.2's
