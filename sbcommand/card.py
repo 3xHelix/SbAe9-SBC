@@ -970,12 +970,12 @@ RESERVED = {"ae5": ((0, 15, 0), "ae5")}
 
 
 def _reserved_ok(c):
-    """A card of a reserved model that our driver really runs (RESERVED);
-    every other card counts as found."""
-    if c.model.supported or c.driver != DRIVER_AE:
-        return True
-    if c.key not in RESERVED:
-        return False
+    """A card of a RESERVED model counts only once our driver really runs
+    it (kit 0.7.6 lists the AE-5 as supported; the app still checks, which
+    a real driver passes: it binds an AE-5 only with ae5=1). Other cards:
+    as the kit says."""
+    if c.driver != DRIVER_AE or c.key not in RESERVED:
+        return c.model.supported or c.driver != DRIVER_AE
     version, option = RESERVED[c.key]
     if ae9.driver_at_least(*version, version=_version() or ""):
         return True

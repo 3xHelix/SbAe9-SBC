@@ -122,7 +122,7 @@ AE7_CARD = ("AE7", "Sound Blaster AE-7", "Creative Labs Sound Blaster AE-7 at 0x
             (0x1102, 0x0081), "snd-hda-codec-creative-ae9", ("0p", "0c", "2c", "4p"))   # driver 0.14: optical out
 AE7_INTREE = ("Generic", "HD-Audio Generic", "HD-Audio Generic at 0xfc004000 irq 45",
               (0x1102, 0x0081), "snd_hda_intel", ("0p", "0c"))   # an AE-7 on the in-tree driver
-# The AE-5 on our driver (0.15.0, unreleased: reserved until then), as the
+# The AE-5 on our driver (0.15.0; supported from kit 0.7.6), as the
 # ae5-port build names it; one model, the name by subsystem (testing.ae5)
 AE5_CARD = ("AE5", "Sound BlasterX AE-5", "Creative Labs Sound BlasterX AE-5 at 0xfc504000 irq 44",
             (0x1102, 0x0051), "snd-hda-codec-creative-ae9", ("0p", "0c", "2c", "4p"))
@@ -294,3 +294,6 @@ DRIVER_VERSION = "0.14.1"   # the driver the live fixtures (LIVE_*) match
 # controls, types, ranges and items; only the card's state differed. Kit
 # 0.4.9 added the second Playback Channel Map (device 0) from 0.14.1. The
 # fake's EQ rule follows 0.14.0 on (FakeMixer eq_alone).
+# Checked against 0.15.0-rc1 (2026-12-20, unreleased): the same 76 controls,
+# types, ranges and items (the real card lists that Channel Map first), so
+# not swapped; re-snapshot on the released 0.15.0.

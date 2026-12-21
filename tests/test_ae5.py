@@ -38,7 +38,7 @@ class AE5Case(S.AppTestCase):
 class FoundTest(AE5Case):
     def test_found_with_the_option(self):
         self.assertEqual([c.id for c in C.cards()], ["AE5"])
-        self.assertEqual(C.card_short(), "AE-5")
+        self.assertEqual(C.card_short(), "AE-5 Plus")            # kit 0.7.6: by subsystem
         self.assertEqual(C.board().name, "Sound BlasterX AE-5 Plus")
         self.assertTrue(C.on_our_driver())
 
