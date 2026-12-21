@@ -23,6 +23,7 @@ while a motion runs, or after a change by the user."""
 
 import copy
 import math
+import time
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QConicalGradient, QPainter, QPen, QRadialGradient
@@ -35,7 +36,7 @@ from .pages import Page
 from .widgets import Segmented, Throttle, ToggleSwitch, label
 
 WRITE_MS = 100          # the page's writes, at most this often (both drivers)
-FPS = 15                # the engine's frames, at most this many a second
+FPS = 15                # the engine's frames a second (MOTION_FPS: up to 20 for some motions)
 
 # Our driver's LED controls. PROVISIONAL: proposed to the driver, not
 # confirmed; every name the app uses is here and only here.
@@ -62,27 +63,76 @@ def ctl(zone, what):
 
 
 # --- motions (app side) -----------------------------------------------------------
+# How the motions look, at the "Normal" speed:
+#   Solo     one colour per LED, sent once.
+#   Wave     the colours loop along the LEDs, LED0 -> LED(n-1): 200 ms per
+#            LED step, in four 50 ms linear fades (5 colours: a 1.0 s loop).
+#            Starts with one all-black frame.
+#   Rainbow  the "Wave Rainbow" profile: a fixed hue wheel stepping along the
+#            LEDs with hard steps, 5 hues every 200 ms on the card's LEDs,
+#            6 hues every 100 ms on the strip (one zone length a second).
+#   Pulsate  every LED in its own colour, all scaled together: a triangle
+#            0 -> 100 % -> 0 in 21 levels, 1.37 s a pulse. Starts dark.
+#   Aurora   its own 7 colours (not the user's): each LED follows a 24-slot
+#            script, 1.05 s a slot, fading to the next slot's colour in 20
+#            linear steps (a loop of about 25 s).
+#   Mood, Cycle   PROVISIONAL: our own looks until their real ones are known.
+# Every fade is per channel c = a + trunc((b - a) * j / J) (fade() below).
 SOLO, AURORA, MOOD, CYCLE, WAVE, PULSATE = "Solo", "Aurora", "Mood", "Cycle", "Wave", "Pulsate"
 GRADIENT = "Gradient"                          # the ca0132 strip's static extra (ours too: no)
-MOTIONS = (SOLO, AURORA, MOOD, CYCLE, WAVE, PULSATE)
+CHASE = "Rainbow"                              # the "Wave Rainbow" profile's motion (not listed)
+MOTIONS = (SOLO, AURORA, MOOD, CYCLE, WAVE, PULSATE)    # the Motion list, as in Creative's panel
 STATIC = (SOLO, GRADIENT)
-# how many colours a motion takes (Creative's counts aren't known: a guess)
-MAX_COLORS = {SOLO: 1, AURORA: 7, MOOD: 2, CYCLE: 7, WAVE: 7, PULSATE: 2, GRADIENT: 2}
+FIXED_COLORS = (AURORA, CHASE)                 # motions with their own colours: no colour editor
+PER_LED = (SOLO, WAVE, PULSATE)                # the card's 5 LEDs: one colour each
+# how many colours a motion takes. The card's LEDs: 5 per-LED colours for the
+# per-LED motions. The rest (and the strip's counts) are PROVISIONAL guesses.
+MAX_COLORS = {SOLO: 1, AURORA: 7, MOOD: 2, CYCLE: 7, WAVE: 7, PULSATE: 2, GRADIENT: 2, CHASE: 7}
 MIN_COLORS = {GRADIENT: 2}
 SPEEDS = ("Slower", "Slow", "Normal", "Fast", "Faster", "Fastest")
-# seconds for one cycle of a motion (Mood takes twice as long)
-SPEED_PERIODS = {"Slower": 12.0, "Slow": 8.0, "Normal": 5.0, "Fast": 3.0, "Faster": 2.0,
-                 "Fastest": 1.2}
-FORWARD, REVERSE = "Forward", "Reverse"        # provisional: Creative's values aren't known
+# Each motion's durations times this. Only "Normal" (1.0) is the motions'
+# known timing; the other steps are PROVISIONAL, scaled around it.
+SPEED_SCALE = {"Slower": 2.4, "Slow": 1.6, "Normal": 1.0, "Fast": 0.6, "Faster": 0.4,
+               "Fastest": 0.24}
+FORWARD, REVERSE = "Forward", "Reverse"        # PROVISIONAL: Creative's values aren't known
 DIRECTIONS = (FORWARD, REVERSE)
-MOVING = (AURORA, WAVE)                        # motions a direction changes
+MOVING = (AURORA, WAVE, CHASE)                 # motions a direction changes
 
-RAINBOW = ["#ff0000", "#ff8000", "#ffe000", "#00ff40", "#00d0ff", "#2040ff", "#a000ff"]
+WAVE_STEP = 0.200           # s per LED step
+WAVE_FADES = 4              # linear fades per LED step (50 ms each)
+CHASE_STEP = {INTERNAL: 0.200, EXTERNAL: 0.100}             # s per hue step
+CHASE_HUES = {INTERNAL: ["#ff0000", "#ccff00", "#00ff66", "#0066ff", "#cc00ff"],
+              EXTERNAL: ["#ff0000", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#ff00ff"]}
+PULSE = 1.37                # s per pulse, 0 -> 100 % -> 0
+PULSE_LEVELS = 20           # 21 levels, 0..20
+AURORA_SLOT = 1.05          # s per slot
+AURORA_FADES = 20           # linear fades per slot
+CYCLE_PERIOD = 5.0          # PROVISIONAL: Cycle's loop, Mood's half breath
+AURORA_COLORS = {"DB": "#010692", "dB": "#060662", "TL": "#06b392", "GR": "#09b841",
+                 "Mg": "#079150", "MG": "#85058a", "PU": "#ad18b3"}
+# Aurora's script: each LED's colour at the start of each of its 24 slots. On a
+# longer strip LED k follows row k % 5 (PROVISIONAL: the strip's own is unknown).
+AURORA_SCRIPT = [s.split() for s in (
+    "DB DB DB TL TL dB dB DB TL TL GR TL MG GR GR GR GR MG GR GR TL TL DB DB",
+    "DB TL TL PU PU TL TL TL TL TL TL GR MG GR TL TL MG GR MG GR GR TL DB MG",
+    "dB TL TL TL PU TL TL TL TL MG TL MG TL MG TL TL GR GR GR MG GR TL MG Mg",
+    "DB TL TL TL TL PU TL TL GR MG MG MG TL MG GR TL GR GR GR GR MG MG GR Mg",
+    "DB TL TL TL TL TL PU TL GR GR MG TL TL GR GR GR TL TL Mg GR MG TL GR DB",
+)]
+AURORA_SLOTS = 24
+
+# The engine's frames a second: 15, and 20 for the motions whose steps want
+# it (Wave's 50 ms fades; the strip's 100 ms Rainbow steps land on ticks).
+MOTION_FPS = {WAVE: 20, CHASE: 20}
+
+INTERNAL_DEFAULTS = ["#ff0000", "#ffff00", "#00ff00", "#0000ff", "#8b00ff"]   # LED0..LED4
+RAINBOW = CHASE_HUES[INTERNAL]
 PERSONAL = "Personal"
-# Creative's built-in profiles by name; the colours are ours
+# Creative's built-in profiles by name. Wave Rainbow and Solo Orange are
+# theirs; the other colours and speeds are ours (PROVISIONAL).
 BUILTIN = [
-    {"name": "Wave Rainbow", "motion": WAVE, "speed": "Normal", "colors": RAINBOW},
-    {"name": "Solo Orange", "motion": SOLO, "speed": "Normal", "colors": ["#ff6a00"]},
+    {"name": "Wave Rainbow", "motion": CHASE, "speed": "Normal", "colors": RAINBOW},
+    {"name": "Solo Orange", "motion": SOLO, "speed": "Normal", "colors": ["#fc5e00"]},
     {"name": "Wave Ice Blue", "motion": WAVE, "speed": "Slow",
      "colors": ["#00e5ff", "#e8fbff", "#0070ff"]},
     {"name": "Pulsate Red", "motion": PULSATE, "speed": "Normal", "colors": ["#ff0000"]},
@@ -124,6 +174,16 @@ def scaled(color, brightness):
     return tuple(round(v * brightness / 100) for v in color)
 
 
+def _trunc_div(a, b):
+    """a / b truncated toward zero (b > 0)."""
+    return a // b if a >= 0 else -(-a // b)
+
+
+def fade(a, b, j, steps):
+    """Step j of `steps` from colour a to b: c = a + trunc((b - a) * j / steps)."""
+    return tuple(x + _trunc_div((y - x) * j, steps) for x, y in zip(a, b))
+
+
 def _mix(a, b, t):
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
@@ -137,42 +197,87 @@ def _palette_at(pal, p):
     return _mix(pal[i], pal[(i + 1) % len(pal)], x - int(x))
 
 
-def frame(motion, colors, n, t=0.0, speed="Normal", direction=FORWARD):
-    """The n LEDs (r, g, b) of `motion` at `t` seconds, at full brightness."""
+def _wave(pal, n, t):
+    """One palette colour per LED step; LED k lags LED k-1 by one colour."""
+    step = WAVE_STEP / WAVE_FADES
+    if t < step:
+        return [(0, 0, 0)] * n          # the first frame: all black
+    q = int((t - step) / step)          # 50 ms fades since the wave began
+    out = []
+    for k in range(n):
+        s, j = divmod(q - WAVE_FADES * k, WAVE_FADES)
+        out.append(fade(pal[s % len(pal)], pal[(s + 1) % len(pal)], j, WAVE_FADES))
+    return out
+
+
+def _chase(zone, n, t, scale):
+    hues = [rgb(c) for c in CHASE_HUES[zone]]
+    s = int(t / (CHASE_STEP[zone] * scale))
+    return [hues[(s - k) % len(hues)] for k in range(n)]
+
+
+def _pulsate(pal, n, t, scale):
+    x = (t / (PULSE * scale)) % 1.0
+    level = int(PULSE_LEVELS * (1 - abs(2 * x - 1)))
+    return [tuple(v * level // PULSE_LEVELS for v in pal[k % len(pal)]) for k in range(n)]
+
+
+def _aurora(n, t, scale):
+    x = t / (AURORA_SLOT * scale)
+    i = int(x) % AURORA_SLOTS
+    j = int(AURORA_FADES * (x - int(x)))
+    out = []
+    for k in range(n):
+        row = AURORA_SCRIPT[k % len(AURORA_SCRIPT)]
+        a, b = rgb(AURORA_COLORS[row[i]]), rgb(AURORA_COLORS[row[(i + 1) % AURORA_SLOTS]])
+        out.append(fade(a, b, j, AURORA_FADES))
+    return out
+
+
+def frame(motion, colors, n, t=0.0, speed="Normal", direction=FORWARD, zone=EXTERNAL):
+    """The n LEDs (r, g, b) of `motion` at `t` seconds since it began, at
+    full brightness. `zone`: the card's LEDs or the strip (Rainbow's hues
+    and step differ)."""
     pal = [rgb(c) for c in colors] or [(255, 255, 255)]
     n = max(1, int(n))
-    phase = t / SPEED_PERIODS.get(speed, SPEED_PERIODS["Normal"])
-    sign = -1 if direction == REVERSE else 1
+    t = max(0.0, t)
+    scale = SPEED_SCALE.get(speed, 1.0)
+    zone = zone if zone in ZONES else EXTERNAL
     if motion == GRADIENT:
         a, b = pal[0], pal[1] if len(pal) > 1 else pal[0]
         return [_mix(a, b, i / (n - 1) if n > 1 else 0.0) for i in range(n)]
-    if motion == WAVE:          # the palette as a band moving along the LEDs
-        return [_palette_at(pal, i / n - sign * phase) for i in range(n)]
-    if motion == CYCLE:         # every LED the same, fading through the palette
+    if motion in MOVING:
+        if motion == WAVE:
+            leds = _wave(pal, n, t / scale)
+        elif motion == CHASE:
+            leds = _chase(zone, n, t, scale)
+        else:
+            leds = _aurora(n, t, scale)
+        # PROVISIONAL: Reverse runs the same motion from the far end
+        return leds[::-1] if direction == REVERSE else leds
+    if motion == PULSATE:
+        return _pulsate(pal, n, t, scale)
+    phase = t / (CYCLE_PERIOD * scale)
+    if motion == CYCLE:         # PROVISIONAL: every LED the same, fading through the palette
         return [_palette_at(pal, phase)] * n
-    if motion == AURORA:        # slow drifting bands, brighter and dimmer
-        out = []
-        for i in range(n):
-            x = i / n
-            p = 0.5 * x - 0.5 * sign * phase + 0.12 * math.sin(2 * math.pi * (1.5 * x + phase))
-            level = 0.6 + 0.4 * math.sin(2 * math.pi * (2 * x - 0.7 * sign * phase))
-            out.append(scaled(_palette_at(pal, p), 100 * level))
-        return out
-    if motion == MOOD:          # a slow breath, or a fade between two colours
+    if motion == MOOD:          # PROVISIONAL: a slow breath, or a fade between two colours
         s = 0.5 - 0.5 * math.cos(math.pi * phase)
         if len(pal) == 1:
             return [scaled(pal[0], 100 * (0.45 + 0.55 * s))] * n
         return [_mix(pal[0], pal[1], s)] * n
-    if motion == PULSATE:       # pulses from dark, each pulse the next colour
-        k = int(phase) % len(pal)
-        return [scaled(pal[k], 100 * math.sin(math.pi * (phase % 1.0)) ** 2)] * n
-    return [pal[0]] * n         # Solo
+    return [pal[k % len(pal)] for k in range(n)]       # Solo
 
 
-def in_use(motion, colors):
-    """The colours a motion uses: the first MAX_COLORS of the zone's list
+def max_colors(motion, zone=EXTERNAL):
+    if zone == INTERNAL and motion in PER_LED:
+        return INTERNAL_LEDS
+    return MAX_COLORS.get(motion, 7)
+
+
+def in_use(motion, colors, zone=EXTERNAL):
+    """The colours a motion uses: the first max_colors() of the zone's list
     (which keeps the rest for another motion), at least MIN_COLORS."""
-    cols = list(colors[:MAX_COLORS.get(motion, 7)]) or ["#ffffff"]
+    cols = list(colors[:max_colors(motion, zone)]) or ["#ffffff"]
     while len(cols) < MIN_COLORS.get(motion, 1):
         cols.append(colors[len(cols)] if len(colors) > len(cols) else "#0040ff")
     return cols
@@ -180,8 +285,10 @@ def in_use(motion, colors):
 
 # --- state and settings -----------------------------------------------------------
 def default_zone(zone):
+    # the card's LEDs: one colour each (LED0..LED4); the strip: our pair
+    colors = INTERNAL_DEFAULTS if zone == INTERNAL else ["#ff0000", "#0040ff"]
     z = {"on": True, "profile": PERSONAL, "motion": SOLO, "speed": "Normal",
-         "direction": FORWARD, "colors": ["#ff0000", "#0040ff"], "brightness": 100}
+         "direction": FORWARD, "colors": list(colors), "brightness": 100}
     if zone == EXTERNAL:
         z["count"] = DEFAULT_COUNT
     z["personal"] = look(z)
@@ -202,7 +309,7 @@ def _valid_colors(cols):
 def _clean_look(d, into):
     if not isinstance(d, dict):
         return into
-    if d.get("motion") in MOTIONS + (GRADIENT,):
+    if d.get("motion") in MOTIONS + (GRADIENT, CHASE):
         into["motion"] = d["motion"]
     if d.get("speed") in SPEEDS:
         into["speed"] = d["speed"]
@@ -294,25 +401,31 @@ def offered(card):
 
 # --- the motion engine (our driver) -------------------------------------------------
 class LightingEngine(QObject):
-    """Sends the motions' frames to our driver's Colors controls, at most
-    FPS a second. Owned by the app (ctx.lighting): runs with the page closed.
-    Nothing on ca0132. Stops when the card goes, on stop() (app close), and
-    for a zone when its switch or the master is off (hide()).
+    """Sends the motions' frames to our driver's Colors controls, FPS a
+    second (MOTION_FPS for some), and only frames that changed. Owned by the
+    app (ctx.lighting): runs with the page closed. Nothing on ca0132. Stops
+    when the card goes, on stop() (app close), and for a zone when its
+    switch or the master is off (hide()).
 
     show(zone, z): a zone's look now (one frame) and, for a motion, on every
     tick. z: {"motion", "speed", "direction", "colors", "n", "scale"}; scale:
     a brightness percent to put in the colours (None: the driver's own
-    brightness control does it)."""
+    brightness control does it).
+
+    A motion's time is the wall clock since it began (clock(), monotonic),
+    not a count of ticks: a late tick shows the right frame, so the motions
+    keep their speed when the machine is busy. Tests replace clock."""
     frame_shown = Signal(str, list)
     autorun = True          # tests: False, and tick() by hand
+    clock = staticmethod(time.monotonic)
 
     def __init__(self, card, settings, parent=None):
         super().__init__(parent)
         self.card, self.settings = card, settings
         # its frames come back as events: no page needs to hear of them
         card.quiet.update({CONTROLS["internal_colors"], CONTROLS["external_colors"]})
-        self.t = 0.0
         self.zones = {}
+        self.sent = {}          # zone: the last frame written
         self.timer = QTimer(self)
         self.timer.setInterval(round(1000 / FPS))
         self.timer.timeout.connect(self.tick)
@@ -325,23 +438,35 @@ class LightingEngine(QObject):
     def animating(self):
         return [zone for zone, z in self.zones.items() if z["motion"] not in STATIC]
 
+    def fps(self):
+        return max([MOTION_FPS.get(self.zones[zone]["motion"], FPS) for zone in self.animating()],
+                   default=FPS)
+
     def show(self, zone, z):
         if not self.active():
             self.stop()
             return
-        self.zones[zone] = dict(z)
-        self._push(zone)
+        z = dict(z)
+        old = self.zones.get(zone)
+        # a new motion starts from its beginning; other changes (colours,
+        # speed, brightness) carry on where it is
+        z["t0"] = old["t0"] if old and old["motion"] == z["motion"] else self.clock()
+        self.zones[zone] = z
+        self._push(zone, force=True)
         self._run()
 
     def hide(self, zone):
         self.zones.pop(zone, None)
+        self.sent.pop(zone, None)
         self._run()
 
     def stop(self):
         self.zones.clear()
+        self.sent.clear()
         self.timer.stop()
 
     def _run(self):
+        self.timer.setInterval(round(1000 / self.fps()))
         if self.animating() and self.autorun:
             if not self.timer.isActive():
                 self.timer.start()
@@ -349,24 +474,30 @@ class LightingEngine(QObject):
             self.timer.stop()
 
     def tick(self):
-        """One frame of every running motion."""
+        """One frame of every running motion, where it changed."""
         if not self.active():
             self.stop()
             return
-        self.t += 1 / FPS
         for zone in self.animating():
             self._push(zone)
 
+    def time_of(self, zone):
+        """Seconds since the zone's motion began."""
+        return max(0.0, self.clock() - self.zones[zone]["t0"])
+
     def frame_of(self, zone):
         z = self.zones[zone]
-        leds = frame(z["motion"], in_use(z["motion"], z["colors"]), z["n"], self.t, z["speed"],
-                     z["direction"])
+        leds = frame(z["motion"], in_use(z["motion"], z["colors"], zone), z["n"],
+                     self.time_of(zone), z["speed"], z["direction"], zone)
         if z.get("scale") is not None:
             leds = [scaled(c, z["scale"]) for c in leds]
         return leds
 
-    def _push(self, zone):
+    def _push(self, zone, force=False):
         leds = self.frame_of(zone)
+        if not force and self.sent.get(zone) == leds:
+            return
+        self.sent[zone] = leds
         self.card.set_led_colors(ctl(zone, "colors"), leds)
         self.frame_shown.emit(zone, leds)
 
@@ -929,7 +1060,7 @@ class LightingPage(Page):
 
     def colors(self):
         z = self.z()
-        return in_use(z["motion"], z["colors"])
+        return in_use(z["motion"], z["colors"], self.zone())
 
     def profiles(self):
         """The profiles this zone can show: on ca0132 only static ones."""
@@ -968,17 +1099,19 @@ class LightingPage(Page):
         self.speed_w.setVisible(bool(motions))
         self.direction_w.setVisible(bool(cap.get("direction")) and z["motion"] in MOVING)
         self.style_w.setVisible(bool(cap.get("gradient")))
-        if z["motion"] in MOTIONS:
-            self._set(self.motion, self.motion.setCurrentIndex, MOTIONS.index(z["motion"]))
+        if z["motion"] in MOTIONS + (CHASE,):        # Wave Rainbow: a Wave
+            shown = WAVE if z["motion"] == CHASE else z["motion"]
+            self._set(self.motion, self.motion.setCurrentIndex, MOTIONS.index(shown))
         self._set(self.speed, self.speed.setCurrentIndex, SPEEDS.index(z["speed"]))
         self._set(self.direction, self.direction.setCurrentIndex, DIRECTIONS.index(z["direction"]))
         self.style.set_value(z["motion"] if z["motion"] in STATIC else SOLO)
-        has_colors = bool(cap.get("colors"))
+        # Aurora and Wave Rainbow have their own colours: nothing to edit
+        has_colors = bool(cap.get("colors")) and z["motion"] not in FIXED_COLORS
         self.colors_w.setVisible(has_colors)
         self.editor_w.setVisible(has_colors)
         self._show_chips()
         cols = self.colors()
-        self.add_color.setEnabled(len(cols) < MAX_COLORS.get(z["motion"], 7))
+        self.add_color.setEnabled(len(cols) < max_colors(z["motion"], zone))
         self.del_color.setEnabled(len(cols) > MIN_COLORS.get(z["motion"], 1))
         self._show_color(cols[self.sel])
         self._show_presets()
@@ -1053,12 +1186,14 @@ class LightingPage(Page):
         if not (st["on"] and z["on"]):
             return [(0, 0, 0)] * n
         if self.backend and self.backend.kind == "ours" and zone in self.engine.zones:
-            leds = self.engine.frame_of(zone)
+            leds = self.engine.sent.get(zone) or self.engine.frame_of(zone)
             if self.engine.zones[zone].get("scale") is None:
                 leds = [scaled(c, z["brightness"]) for c in leds]
             return leds
-        leds = frame(z["motion"], in_use(z["motion"], z["colors"]), n, 0.0, z["speed"],
-                     z["direction"])
+        # a still of the look; a moving one a little way in (past Wave's black start)
+        t = 0.0 if z["motion"] in STATIC else 0.5
+        leds = frame(z["motion"], in_use(z["motion"], z["colors"], zone), n, t, z["speed"],
+                     z["direction"], zone)
         return [scaled(c, z["brightness"]) for c in leds]
 
     def _show_preview(self):
@@ -1159,7 +1294,7 @@ class LightingPage(Page):
         z = self.z()
         z.update(kw)
         if "motion" in kw:          # a Gradient needs two colours
-            used = in_use(z["motion"], z["colors"])
+            used = in_use(z["motion"], z["colors"], self.zone())
             z["colors"] = used + z["colors"][len(used):]
         self._personal()
         self._show_state()
@@ -1198,7 +1333,7 @@ class LightingPage(Page):
             return
         z = self.z()
         p = dict(look(z), name=name)
-        p["colors"] = in_use(z["motion"], z["colors"])
+        p["colors"] = in_use(z["motion"], z["colors"], self.zone())
         self.state["profiles"] = [q for q in self.state["profiles"] if q["name"] != name] + [p]
         z["profile"] = name
         self._save()
@@ -1227,7 +1362,7 @@ class LightingPage(Page):
     def _add_color(self):
         z = self.z()
         cols = self.colors()
-        if len(cols) >= MAX_COLORS.get(z["motion"], 7):
+        if len(cols) >= max_colors(z["motion"], self.zone()):
             return
         new = z["colors"][len(cols)] if len(z["colors"]) > len(cols) else cols[-1]
         z["colors"] = cols + [new] + z["colors"][len(cols) + 1:]
@@ -1251,7 +1386,7 @@ class LightingPage(Page):
     def _color_picked(self, hex_color):
         hex_color = QColor(hex_color).name()
         z = self.z()
-        cols = in_use(z["motion"], z["colors"])
+        cols = in_use(z["motion"], z["colors"], self.zone())
         if cols[self.sel] == hex_color and z["colors"][self.sel:self.sel + 1] == [hex_color]:
             return
         full = list(z["colors"]) + cols[len(z["colors"]):]

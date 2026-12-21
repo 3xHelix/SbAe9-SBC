@@ -7,7 +7,9 @@ AE-5.
 
 On our driver: the provisional LED controls (lighting.CONTROLS), added here
 to the kit's fake AE-5 Plus (testing.ae5), and the app's motion engine,
-driven by hand (tick()) instead of its timer."""
+driven by hand (tick()) instead of its timer, on a fake clock.
+
+The motions (frame()) against their known timings at the "Normal" speed."""
 import unittest
 from unittest import mock
 
@@ -47,13 +49,29 @@ def items(combo):
     return [combo.itemText(i) for i in range(combo.count())]
 
 
+class FakeClock:
+    """The engine's clock: moves only when a test says."""
+
+    def __init__(self, now=1000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
 class NoEngineTimer:
-    """The engine's timer off: tests tick() it by hand."""
+    """The engine's timer off and its clock fake: tests advance the clock
+    and tick() the engine by hand."""
 
     def setUp(self):
-        patcher = mock.patch.object(lighting.LightingEngine, "autorun", False)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.clock = FakeClock()
+        for attr, value in (("autorun", False), ("clock", self.clock)):
+            patcher = mock.patch.object(lighting.LightingEngine, attr, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         super().setUp()
 
 
@@ -197,7 +215,7 @@ class WriteTest(AE5Case):
         self.turn_on(pg)
         pick(pg.profile, "Solo Orange")
         n = self.mixer.get(COUNT)
-        self.assertEqual(self.last_frame()[:n], [(0xff, 0x6a, 0x00)] * n)
+        self.assertEqual(self.last_frame()[:n], [(0xfc, 0x5e, 0x00)] * n)
 
     def test_gradient_endpoints(self):
         pg = self.open()
@@ -526,10 +544,15 @@ class OursWriteTest(OursCase):
         self.assertNotEqual(leds[23], (0, 0, 0))
         self.assertEqual(leds[24:], [(0, 0, 0)] * 76)
 
+    def defaults_after(self, first):
+        """The card's 5 LEDs: `first` on LED0, the default colours on the rest."""
+        return bytes(first) + b"".join(bytes(lighting.rgb(c)) for c in lighting.INTERNAL_DEFAULTS[1:])
+
     def test_colours_as_rgb_bytes(self):
         pg = self.zone(self.open(), lighting.INTERNAL)
-        pg._color_picked("#ff6a00")
-        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1], bytes([0xff, 0x6a, 0x00]) * 5)
+        pg._color_picked("#ff6a00")             # LED0's colour (Solo: one per LED)
+        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1],
+                         self.defaults_after([0xff, 0x6a, 0x00]))
         self.settle_throttle()
         self.zone(pg, lighting.EXTERNAL)
         pg.r.setValue(0x12)
@@ -544,14 +567,14 @@ class OursWriteTest(OursCase):
         pg = self.zone(self.open(), lighting.INTERNAL)
         pg.hex.setText("00ff80")
         pg.hex.editingFinished.emit()
-        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1], bytes([0, 0xff, 0x80]) * 5)
+        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1], self.defaults_after([0, 0xff, 0x80]))
 
     def test_wheel(self):
         pg = self.zone(self.open(), lighting.INTERNAL)
         c = pg.wheel.color_at(4, pg.wheel.height() / 2)        # the rim at 180°: cyan
         self.assertEqual(c, "#00ffff")
         pg.wheel.picked.emit(c)
-        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1], bytes([0, 0xff, 0xff]) * 5)
+        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1], self.defaults_after([0, 0xff, 0xff]))
 
     def test_motion_speed_direction(self):
         pg = self.zone(self.open(), lighting.EXTERNAL)
@@ -572,14 +595,17 @@ class OursWriteTest(OursCase):
         pick(pg.profile, "Wave Rainbow")
         eng = self.ctx.lighting
         z = eng.zones["external"]
-        self.assertEqual((z["motion"], z["colors"]), (lighting.WAVE, lighting.RAINBOW))
-        want = lighting.frame(lighting.WAVE, lighting.RAINBOW, 10, eng.t)
+        self.assertEqual((z["motion"], z["colors"]), (lighting.CHASE, lighting.RAINBOW))
+        self.assertEqual(pg.motion.currentText(), lighting.WAVE)      # shown as a Wave
+        self.assertFalse(pg.colors_w.isVisibleTo(pg))                 # its own colours
+        want = lighting.frame(lighting.CHASE, lighting.RAINBOW, 10, eng.time_of("external"),
+                              zone=lighting.EXTERNAL)
         self.assertEqual(self.leds_of(self.colors_written(lighting.EXTERNAL)[-1])[:10], want)
         self.assertEqual(self.ctx.settings["lighting"]["zones"]["external"]["profile"],
                          "Wave Rainbow")
         self.settle_throttle()
         pick(pg.profile, "Solo Orange")
-        self.assertEqual(self.colors_written(lighting.EXTERNAL)[-1][:30], bytes([0xff, 0x6a, 0]) * 10)
+        self.assertEqual(self.colors_written(lighting.EXTERNAL)[-1][:30], bytes([0xfc, 0x5e, 0]) * 10)
 
     def test_personal_comes_back(self):
         pg = self.zone(self.open(), lighting.INTERNAL)
@@ -659,8 +685,10 @@ class OursEngineTest(OursCase):
         self.mixer.writes.clear()
         return pg
 
-    def frames(self, ticks, zone=lighting.EXTERNAL):
+    def frames(self, ticks, zone=lighting.EXTERNAL, dt=0.06):
+        """`ticks` ticks, the clock `dt` on before each."""
         for _ in range(ticks):
+            self.clock.advance(dt)
             self.ctx.lighting.tick()
         return self.colors_written(zone)
 
@@ -675,7 +703,7 @@ class OursEngineTest(OursCase):
         pg.add_color.click()
         pg._color_picked("#0000ff")
         self.mixer.writes.clear()
-        frames = self.frames(3, lighting.INTERNAL)
+        frames = self.frames(3, lighting.INTERNAL, dt=0.2)
         self.assertEqual(len(set(frames)), 3)
         self.assertEqual(len(set(self.leds_of(frames[0]))), 1)     # every LED the same
 
@@ -745,8 +773,87 @@ class OursEngineTest(OursCase):
         S.process(20)
         self.assertIn(L["external_count"], heard)
 
-    def test_timer_at_most_15_fps(self):
-        self.assertGreaterEqual(self.ctx.lighting.timer.interval(), 1000 // 15)
+    def test_timer_15_fps_and_20_for_wave(self):
+        eng = self.ctx.lighting
+        self.assertGreaterEqual(eng.timer.interval(), 1000 // 15)
+        self.run_motion(lighting.PULSATE)
+        self.assertEqual(eng.timer.interval(), round(1000 / 15))
+        self.run_motion(lighting.WAVE)                  # 50 ms fades
+        self.assertEqual(eng.timer.interval(), 50)
+        self.run_motion(lighting.SOLO)
+        self.assertGreaterEqual(eng.timer.interval(), 1000 // 15)
+
+    def test_wall_clock_not_ticks(self):
+        """A late tick shows the frame for the time it is, not the next one."""
+        self.run_motion(lighting.WAVE)
+        eng = self.ctx.lighting
+        self.clock.advance(0.73)                        # a tick ~11 frames late
+        eng.tick()
+        z = eng.zones["external"]
+        want = lighting.frame(lighting.WAVE, lighting.in_use(lighting.WAVE, z["colors"]), 10, 0.73)
+        self.assertEqual(self.leds_of(self.colors_written(lighting.EXTERNAL)[-1])[:10], want)
+
+    def test_starts_from_black_and_carries_on(self):
+        pg = self.run_motion(lighting.WAVE)
+        eng = self.ctx.lighting
+        self.assertEqual(eng.time_of("external"), 0.0)
+        self.settle_throttle()
+        self.clock.advance(0.4)
+        pick(pg.speed, "Fast")                          # not a new motion: no restart
+        self.assertAlmostEqual(eng.time_of("external"), 0.4)
+        self.settle_throttle()
+        pick(pg.motion, lighting.PULSATE)               # a new one starts dark
+        self.assertEqual(eng.time_of("external"), 0.0)
+        self.assertEqual(self.leds_of(self.colors_written(lighting.EXTERNAL)[-1])[:10],
+                         [(0, 0, 0)] * 10)
+
+    def test_unchanged_frames_not_sent(self):
+        eng = self.ctx.lighting
+        eng.show("internal", {"motion": lighting.CHASE, "speed": "Normal",
+                              "direction": lighting.FORWARD, "colors": lighting.RAINBOW, "n": 5,
+                              "scale": None})
+        self.mixer.writes.clear()
+        self.assertEqual(self.frames(3, lighting.INTERNAL, dt=0.06), [])    # 0.18 s: one step
+        self.assertEqual(len(self.frames(1, lighting.INTERNAL, dt=0.04)), 1)  # 0.22 s: the next
+
+
+class OursInternalColoursTest(OursCase):
+    """The card's 5 LEDs take one colour each for Solo, Wave and Pulsate."""
+
+    def test_five_default_colours(self):
+        z = lighting.default_zone(lighting.INTERNAL)
+        self.assertEqual(z["colors"], ["#ff0000", "#ffff00", "#00ff00", "#0000ff", "#8b00ff"])
+        self.assertEqual(lighting.default_zone(lighting.EXTERNAL)["colors"], ["#ff0000", "#0040ff"])
+
+    def test_editor_takes_five_per_led_colours(self):
+        pg = self.zone(self.open(), lighting.INTERNAL)
+        for motion in (lighting.SOLO, lighting.WAVE, lighting.PULSATE):
+            pick(pg.motion, motion)
+            self.assertEqual(len(pg.chips), 5, motion)
+            self.assertFalse(pg.add_color.isEnabled(), motion)     # one per LED: no more
+        self.zone(pg, lighting.EXTERNAL)
+        pick(pg.motion, lighting.SOLO)
+        self.assertEqual(len(pg.chips), 1)                         # the strip: one (provisional)
+
+    def test_solo_one_colour_per_led(self):
+        pg = self.zone(self.open(), lighting.INTERNAL)
+        pg.chips[3].click()
+        pg._color_picked("#123456")
+        want = [lighting.rgb(c) for c in lighting.INTERNAL_DEFAULTS]
+        want[3] = (0x12, 0x34, 0x56)
+        self.assertEqual(self.leds_of(self.colors_written(lighting.INTERNAL)[-1]), want)
+
+    def test_solo_orange_on_all_five(self):
+        pg = self.zone(self.open(), lighting.INTERNAL)
+        pick(pg.profile, "Solo Orange")
+        self.assertEqual(self.colors_written(lighting.INTERNAL)[-1], bytes([0xfc, 0x5e, 0x00]) * 5)
+
+    def test_aurora_hides_the_colours(self):
+        pg = self.zone(self.open(), lighting.INTERNAL)
+        pick(pg.motion, lighting.AURORA)
+        self.assertFalse(pg.colors_w.isVisibleTo(pg))
+        pick(pg.motion, lighting.WAVE)
+        self.assertTrue(pg.colors_w.isVisibleTo(pg))
 
 
 class OursResumeTest(OursCase):
@@ -781,6 +888,191 @@ class OursStoredSoloTest(OursCase):
         pg.refresh()
         self.assertEqual(self.mixer.writes, [])
         self.assertEqual(pg.state["zones"]["internal"]["colors"], ["#00ff00"])
+
+
+# =====================================================================================
+# the motions themselves (frame()), at the "Normal" speed
+DEFAULTS5 = ["#ff0000", "#ffff00", "#00ff00", "#0000ff", "#8b00ff"]
+EPS = 0.001         # a little past a step's start
+
+
+def wave(t, n=5, colors=DEFAULTS5):
+    return lighting.frame(lighting.WAVE, colors, n, t)
+
+
+class FadeTest(unittest.TestCase):
+    def test_truncates_toward_zero(self):
+        f = lighting.fade
+        self.assertEqual(f((0, 0, 0), (255, 255, 255), 1, 4), (63, 63, 63))
+        self.assertEqual(f((255, 255, 255), (0, 0, 0), 1, 4), (192, 192, 192))   # not 191
+        self.assertEqual(f((1, 6, 146), (6, 179, 146), 10, 20), (3, 92, 146))
+        self.assertEqual(f((10, 20, 30), (200, 0, 7), 0, 20), (10, 20, 30))
+        self.assertEqual(f((10, 20, 30), (200, 0, 7), 20, 20), (200, 0, 7))
+        for a, b, j, n in (((7, 200, 3), (250, 1, 99), 3, 20), ((255, 0, 128), (0, 255, 1), 3, 4)):
+            self.assertEqual(f(a, b, j, n), tuple(x + int((y - x) * j / n) for x, y in zip(a, b)))
+
+
+class WaveTest(unittest.TestCase):
+    P = [lighting.rgb(c) for c in DEFAULTS5]
+
+    def test_starts_with_a_black_frame(self):
+        self.assertEqual(wave(0.0), [(0, 0, 0)] * 5)
+        self.assertEqual(wave(0.049), [(0, 0, 0)] * 5)
+        self.assertNotEqual(wave(0.05 + EPS), [(0, 0, 0)] * 5)
+
+    def test_one_colour_per_led_flowing_from_led0(self):
+        P = self.P
+        self.assertEqual(wave(0.05 + EPS), [P[0], P[4], P[3], P[2], P[1]])
+        self.assertEqual(wave(0.05 + 0.2 + EPS), [P[1], P[0], P[4], P[3], P[2]])
+
+    def test_four_50ms_linear_fades_per_led_step(self):
+        P = self.P
+        for j in range(4):
+            t = 0.05 + 0.05 * j
+            want = lighting.fade(P[0], P[1], j, 4)
+            self.assertEqual(wave(t + EPS)[0], want, j)
+            self.assertEqual(wave(t + 0.049)[0], want, j)        # held for the 50 ms
+        self.assertEqual(wave(0.1 + EPS)[0], (255, 63, 0))       # red a quarter to yellow
+
+    def test_one_second_loop(self):
+        frames = [wave(0.05 + 0.05 * q + EPS) for q in range(20)]
+        self.assertEqual(len(set(map(tuple, frames))), 20)       # 20 fades a loop
+        for q in range(20):
+            self.assertEqual(wave(0.05 + 0.05 * q + 1.0 + EPS), frames[q], q)
+
+    def test_speed_scales_around_normal(self):
+        slow = lighting.SPEED_SCALE["Slow"]
+        self.assertEqual(lighting.SPEED_SCALE["Normal"], 1.0)
+        self.assertEqual(lighting.frame(lighting.WAVE, DEFAULTS5, 5, (0.3 + EPS) * slow, "Slow"),
+                         wave(0.3 + EPS))
+
+
+class RainbowTest(unittest.TestCase):
+    CARD = [(255, 0, 0), (204, 255, 0), (0, 255, 102), (0, 102, 255), (204, 0, 255)]
+    STRIP = [(255, 0, 0), (255, 255, 0), (0, 255, 0), (0, 255, 255), (0, 0, 255), (255, 0, 255)]
+
+    def chase(self, zone, n, t):
+        return lighting.frame(lighting.CHASE, ["#123456"], n, t, zone=zone)
+
+    def test_the_profile(self):
+        p = lighting.builtin("Wave Rainbow")
+        self.assertEqual(p["motion"], lighting.CHASE)
+        self.assertNotIn(lighting.CHASE, lighting.MOTIONS)       # Creative's six motions
+
+    def test_card_200ms_hard_steps_of_5_hues(self):
+        H = self.CARD
+        self.assertEqual(self.chase(lighting.INTERNAL, 5, 0.0), [H[0], H[4], H[3], H[2], H[1]])
+        self.assertEqual(self.chase(lighting.INTERNAL, 5, 0.199), [H[0], H[4], H[3], H[2], H[1]])
+        self.assertEqual(self.chase(lighting.INTERNAL, 5, 0.2 + EPS), [H[1], H[0], H[4], H[3], H[2]])
+        self.assertEqual(self.chase(lighting.INTERNAL, 5, 1.0 + EPS), self.chase(lighting.INTERNAL, 5, EPS))
+        for i in range(50):                                      # no in-between colours
+            self.assertTrue(set(self.chase(lighting.INTERNAL, 5, i * 0.037)) <= set(H))
+
+    def test_strip_100ms_hard_steps_of_6_hues(self):
+        H = self.STRIP
+        leds = self.chase(lighting.EXTERNAL, 10, EPS)
+        self.assertEqual(leds, [H[(0 - k) % 6] for k in range(10)])
+        self.assertEqual(self.chase(lighting.EXTERNAL, 10, 0.099), leds)
+        self.assertEqual(self.chase(lighting.EXTERNAL, 10, 0.1 + EPS)[0], H[1])
+        self.assertEqual(self.chase(lighting.EXTERNAL, 10, 0.6 + EPS), leds)
+        for i in range(50):
+            self.assertTrue(set(self.chase(lighting.EXTERNAL, 10, i * 0.037)) <= set(H))
+
+    def test_user_colours_ignored(self):
+        self.assertEqual(self.chase(lighting.INTERNAL, 5, 0.5),
+                         lighting.frame(lighting.CHASE, DEFAULTS5, 5, 0.5, zone=lighting.INTERNAL))
+
+
+class PulsateTest(unittest.TestCase):
+    P = [lighting.rgb(c) for c in DEFAULTS5]
+
+    def pulse(self, t):
+        return lighting.frame(lighting.PULSATE, DEFAULTS5, 5, t)
+
+    def level(self, t):
+        """The level 0..20 the frame is at (from the red LED)."""
+        r = self.pulse(t)[0][0]
+        return next(k for k in range(21) if 255 * k // 20 == r)
+
+    def test_21_levels_triangle(self):
+        T = 1.37
+        levels = [self.level(T * i / 2000) for i in range(2000)]
+        self.assertEqual(sorted(set(levels)), list(range(21)))
+        self.assertEqual(levels[0], 0)                           # starts dark
+        self.assertEqual(self.level(T / 2), 20)                  # full at mid pulse
+        self.assertEqual(levels[:1000], sorted(levels[:1000]))   # up, then down
+        self.assertEqual(levels[1000:], sorted(levels[1000:], reverse=True))
+
+    def test_period_137s(self):
+        for t in (0.1, 0.33, 0.7, 1.2):
+            self.assertEqual(self.pulse(t + 1.37), self.pulse(t))
+        self.assertEqual(self.pulse(0.0), [(0, 0, 0)] * 5)
+        self.assertEqual(self.pulse(1.37 + EPS), [(0, 0, 0)] * 5)
+
+    def test_each_led_its_own_colour_scaled_together(self):
+        self.assertEqual(self.pulse(1.37 / 2), self.P)
+        t = 1.37 * (0.25 + 0.001)                                # level 10
+        self.assertEqual(self.pulse(t), [tuple(v * 10 // 20 for v in c) for c in self.P])
+        self.assertEqual(self.pulse(t)[4], (69, 0, 127))
+
+
+class AuroraTest(unittest.TestCase):
+    DB, dB, TL, GR = (1, 6, 146), (6, 6, 98), (6, 179, 146), (9, 184, 65)
+    Mg, MG, PU = (7, 145, 80), (133, 5, 138), (173, 24, 179)
+
+    def aurora(self, t, n=5, colors=DEFAULTS5):
+        return lighting.frame(lighting.AURORA, colors, n, t)
+
+    def slot(self, i, n=5):
+        return self.aurora(1.05 * i + EPS, n)
+
+    def test_its_seven_colours(self):
+        self.assertEqual(sorted(lighting.rgb(c) for c in lighting.AURORA_COLORS.values()),
+                         sorted([self.DB, self.dB, self.TL, self.GR, self.Mg, self.MG, self.PU]))
+
+    def test_follows_the_script(self):
+        DB, dB, TL, GR, Mg, MG, PU = self.DB, self.dB, self.TL, self.GR, self.Mg, self.MG, self.PU
+        self.assertEqual(self.slot(0), [DB, DB, dB, DB, DB])
+        self.assertEqual(self.slot(1), [DB, TL, TL, TL, TL])
+        self.assertEqual(self.slot(12), [MG, MG, TL, TL, TL])
+        self.assertEqual(self.slot(18), [GR, MG, GR, GR, Mg])
+        self.assertEqual(self.slot(23), [DB, MG, Mg, Mg, DB])
+        for led, i in ((1, 3), (2, 4), (3, 5), (4, 6)):          # the purple passing along
+            self.assertEqual(self.slot(i)[led], PU)
+            self.assertEqual(self.slot(i - 1)[led], TL)
+        for led in range(5):
+            row = [lighting.rgb(lighting.AURORA_COLORS[k]) for k in lighting.AURORA_SCRIPT[led]]
+            self.assertEqual([self.slot(i)[led] for i in range(24)], row)
+
+    def test_20_linear_fades_per_slot(self):
+        x = 1.05 * (2 + 10.5 / 20)                               # slot 2, step 10: DB -> TL
+        self.assertEqual(self.aurora(x)[0], (3, 92, 146))
+        steps = {tuple(self.aurora(1.05 * (2 + f / 400))[0]) for f in range(400)}
+        self.assertEqual(len(steps), 20)
+        self.assertEqual(self.aurora(1.05 * 1.5)[0], self.DB)    # equal neighbours: a hold
+
+    def test_loop_and_no_black_start(self):
+        self.assertEqual(self.aurora(0.0), [self.DB, self.DB, self.dB, self.DB, self.DB])
+        for t in (0.3, 7.77, 20.0):
+            self.assertEqual(self.aurora(t + 24 * 1.05), self.aurora(t))
+
+    def test_ignores_the_colours_and_repeats_on_the_strip(self):
+        self.assertEqual(self.aurora(5.5, colors=["#ffffff"]), self.aurora(5.5))
+        strip = self.aurora(5.5, n=10)
+        self.assertEqual(strip[5:], strip[:5])
+
+
+class SoloTest(unittest.TestCase):
+    def test_solo_orange(self):
+        p = lighting.builtin("Solo Orange")
+        self.assertEqual((p["motion"], p["colors"]), (lighting.SOLO, ["#fc5e00"]))
+        self.assertEqual(lighting.frame(lighting.SOLO, p["colors"], 5), [(0xfc, 0x5e, 0x00)] * 5)
+
+    def test_one_colour_per_led(self):
+        self.assertEqual(lighting.frame(lighting.SOLO, DEFAULTS5, 5, 2.0, zone=lighting.INTERNAL),
+                         [lighting.rgb(c) for c in DEFAULTS5])
+        self.assertEqual(len(lighting.in_use(lighting.SOLO, DEFAULTS5, lighting.INTERNAL)), 5)
+        self.assertEqual(len(lighting.in_use(lighting.SOLO, DEFAULTS5, lighting.EXTERNAL)), 1)
 
 
 if __name__ == "__main__":

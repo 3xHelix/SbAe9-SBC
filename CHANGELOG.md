@@ -11,6 +11,15 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   static colours on the strip. On SbAe9-Drv: motions (Wave, Cycle, Aurora,
   Mood, Pulsate) for the card's LEDs and the strip, once a driver has
   lighting controls (not yet).
+- AE-5 Lighting motions timed and coloured as on Creative's panel, at the
+  Normal speed. Wave: the colours loop along the LEDs, 200 ms per LED in
+  four 50 ms fades. Wave Rainbow: a fixed hue wheel in hard steps (200 ms on
+  the card, 100 ms on the strip). Pulsate: every LED in its own colour,
+  21 levels up and down in 1.37 s. Aurora: its own seven colours on a
+  25-second script. Solo Orange is #fc5e00. The card's own LEDs take one
+  colour each (5) for Solo, Wave and Pulsate. Motions run on the wall clock,
+  so they keep their speed when the machine is busy. Mood, Cycle, the other
+  speeds and Direction are still our own guesses.
 
 ## 0.29.0 (2026-12-20)
 
