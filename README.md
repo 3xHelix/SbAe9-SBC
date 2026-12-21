@@ -101,8 +101,10 @@ crossover, bass redirection, headphone or speaker output, Voice Clarity
 (with Voice Focus), the mic and its boost, and the AE-5's headphone gain and
 filter. It leaves out what that driver doesn't have: Direct Mode, the
 sample-rate and bit-depth choices (the card sets those), speaker
-calibration, Scout Mode, Mic EQ. Levels read as a percentage. A card on
-SbAe9-Drv always comes first.
+calibration, Scout Mode, Mic EQ. Levels read in dB, from the card's own
+scale. On a kernel that has them, the AE-5 also gets a **Lighting** page for
+its RGB LED strip: off, one colour or a gradient, brightness and the LED
+count (untested so far). A card on SbAe9-Drv always comes first.
 
 So far this has been tried on one AE-5 Plus; the other cards are untested.
 
@@ -370,7 +372,7 @@ ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
 python3 -m unittest discover -s tests
 ```
 
-About 690 tests, done in under a minute, no card needed. They run
+About 720 tests, done in under a minute, no card needed. They run
 against a fake AE-9 and a fake PipeWire with settings in a temp folder, so
 nothing touches your card, your PipeWire or `~/.config`.
 

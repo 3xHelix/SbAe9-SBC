@@ -3,24 +3,24 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.29.0 (2026-12-20)
 
-- ca0132 cards: volume and mic levels read in dB, from the card's own dB
-  scale (a percentage where a card gives none).
-- The update check, its download checks and the signature check are the
-  shared kit's now (kit 0.8.0), unchanged in what they do.
-- Sound BlasterX AE-5 on the kernel's ca0132 driver: a Lighting page for
-  its RGB LED strip (experimental): off, one colour or a gradient, brightness
-  and the number of LEDs. It needs a kernel with the strip's controls.
-- The AE-5 Plus is named as such in the title bar (kit 0.7.6).
-- AE-7 / AE-5: Line Out Virtualization's explanation and its confirmation
-  no longer mention the head unit's knob or RCA jacks.
 - AE-9: Listen for the head unit's rear RCA in (Recording → Other Input),
   as the mic has: it plays the input live on the current output, with a
   short delay.
+- Sound BlasterX AE-5 on the kernel's ca0132 driver: a Lighting page for
+  its RGB LED strip (experimental): off, one colour or a gradient, brightness
+  and the number of LEDs. It needs a kernel with the strip's controls.
+- ca0132 cards: volume and mic levels read in dB, from the card's own dB
+  scale (a percentage where a card gives none).
 - AE-9: with the optical mirror on, Playback → Digital says when optical
   stays silent: the driver mirrors only a 24-bit, stereo main stream, and
   not 176.4 kHz.
+- AE-7 / AE-5: Line Out Virtualization's explanation and its confirmation
+  no longer mention the head unit's knob or RCA jacks.
+- The AE-5 Plus is named as such in the title bar (kit 0.7.6).
+- The update check, its download checks and the signature check are the
+  shared kit's now (kit 0.8.0), unchanged in what they do.
 
 ## 0.28.0 (2026-12-20)
 
