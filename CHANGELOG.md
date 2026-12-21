@@ -5,6 +5,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-7: the Native DSD64 switch (Settings → Device) for driver 0.14.2's
+  experimental AE-7 DSD (its ae7_dsd option): Direct Mode, DSD64, stereo, for
+  players that open the card directly. Shown only on a driver that has it.
 - AE-5 Lighting rebuilt in the style of Creative's panel: on/off, profiles
   (built-in and your own), colour editor with RGB / hex fields, presets and a
   wheel, brightness, LED count and a preview. On the kernel's ca0132 driver:

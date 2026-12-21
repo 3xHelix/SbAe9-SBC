@@ -1394,21 +1394,51 @@ def dsd_conf_text(on):
             f"options snd-hda-codec-creative-ae9 pcm_dsd={1 if on else 0}\n")
 
 
+# The AE-7's native DSD64 (driver 0.14.2, experimental): its own option,
+# ae7_dsd, read at stream open like pcm_dsd, and it needs pcm_dsd on too.
+# Kept for the next boot in its own file, so the AE-9's switch can't
+# clobber it (and not ae7-override.conf, which ae9-ae7-enable owns).
+AE7_DSD = "ae7_dsd"
+AE7_DSD_CONF = "/etc/modprobe.d/ae9-ae7-dsd.conf"
+
+
+def ae7_dsd_conf_text(on):
+    return ("# Written by Sound Blaster Command: native DSD64 on the AE-7 (driver 0.14.2+)\n"
+            f"options snd-hda-codec-creative-ae9 ae7_dsd={1 if on else 0}\n")
+
+
+def _ae7_dsd():
+    """The managed card is an AE-7 on a driver with its DSD option."""
+    return model().key == "ae7" and module_param(AE7_DSD) is not None
+
+
 def has_native_dsd():
-    """The driver can play native DSD64 on this card (it has the pcm_dsd
-    option, and the card plays DSD: not the AE-7)."""
+    """The driver can play native DSD64 on this card: the AE-9 with the
+    pcm_dsd option, the AE-7 with ae7_dsd (0.14.2)."""
+    if model().key == "ae7":
+        return _ae7_dsd()
     return bool(feature("dsd", True)) and module_param(PCM_DSD) is not None
 
 
 def native_dsd_on():
+    if model().key == "ae7":
+        return module_param(AE7_DSD) in ("Y", "1") and module_param(PCM_DSD) in ("Y", "1")
     return module_param(PCM_DSD) in ("Y", "1")
 
 
 def native_dsd_script(on):
     """The root shell script that turns native DSD on or off now and for the
-    next boot (run through pkexec)."""
-    path = os.path.join(MODULE_PARAMS, PCM_DSD)
+    next boot (run through pkexec). The AE-7: its ae7_dsd, plus pcm_dsd when
+    turning on finds that off (it needs both)."""
     v = 1 if on else 0
+    if model().key == "ae7":
+        path = os.path.join(MODULE_PARAMS, AE7_DSD)
+        script = f"echo {v} > {path} && printf %s {shlex.quote(ae7_dsd_conf_text(on))} > {AE7_DSD_CONF}"
+        if on and module_param(PCM_DSD) not in ("Y", "1"):
+            script += (f" && echo 1 > {os.path.join(MODULE_PARAMS, PCM_DSD)}"
+                       f" && printf %s {shlex.quote(dsd_conf_text(True))} > {DSD_CONF}")
+        return script
+    path = os.path.join(MODULE_PARAMS, PCM_DSD)
     return f"echo {v} > {path} && printf %s {shlex.quote(dsd_conf_text(on))} > {DSD_CONF}"
 
 

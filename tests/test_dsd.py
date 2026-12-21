@@ -113,6 +113,15 @@ class DsdUiTest(S.AppTestCase):
         pg.refresh()
         self.assertIn("Running now: 88.2 kHz", pg.now_playing.text())
 
+    def test_ae9_wording(self):
+        S.PARAMS.update({"version": "0.12.14", "pcm_dsd": "N", "ae7_dsd": "N"})   # ignored on the AE-9
+        pg = self.page(pages.SettingsPage)
+        pg.refresh()
+        self.assertEqual(pg.dsd.text(), "Native DSD64")
+        self.assertEqual(pg.dsd.toolTip(), pages.DSD_TIP)
+        self.assertIn("pcm_dsd", C.native_dsd_script(True))
+        self.assertNotIn("ae7_dsd", C.native_dsd_script(True))
+
     def test_switch_hidden_without_the_option(self):
         S.PARAMS.pop("pcm_dsd", None)
         pg = self.page(pages.SettingsPage)

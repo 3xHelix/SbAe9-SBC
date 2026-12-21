@@ -2048,6 +2048,17 @@ DSD_TIP = ("The card plays DSD64 (2.8224 MHz) natively, straight to the DAC.\n"
            "• PipeWire must let go of the card first: pactl suspend-sink <AE-9 sink> 1\n"
            "• On by default from driver 0.12.15 (off by default on 0.12.14)\n"
            "See the driver's docs/USING.md, \"Native DSD64\".")
+DSD_TIP_AE7 = ("Native DSD64 on the AE-7 (experimental), straight to the DAC.\n"
+               "• Direct Mode only; Direct Mode off stops a DSD stream\n"
+               "• DSD64 (2.8224 MHz) only: DSD128 and up play as PCM\n"
+               "• Stereo\n"
+               "• For players that open the card directly (MPD with dop \"no\", device hw:AE7,0)\n"
+               "• It needs the driver's main DSD option (pcm_dsd) on too: turning this on sets it if it's off\n"
+               "• Not yet tested on an AE-7 with an ASMedia bridge. Start at a low volume the first time.\n"
+               "See the driver's docs/AE7.md.")
+DSD_HINT_AE7 = ("Experimental, driver 0.14.2+: Direct Mode, DSD64, stereo, for players that open the "
+                "card directly. Not yet tested on an AE-7 with an ASMedia bridge: start at a low "
+                "volume. Asks for your password, and stays set after a reboot.")
 PHANTOM_TIP = ("48 V phantom power for the head unit's XLR/TRS jack, for condenser mics "
                "that need it. The head unit's own button switches it too.")
 JACK_TIP = ("The card's Line-in / Mic-in jack takes a microphone or a line-level source "
@@ -4227,10 +4238,12 @@ class SettingsPage(Page):
         self.dsd.setToolTip(DSD_TIP)
         self.dsd.toggled.connect(self._dsd_toggled)
         dl.addWidget(self.dsd)
-        dl.addWidget(label("For players that open the card directly (MPD with dop \"no\"); "
+        self.dsd_hint = label("For players that open the card directly (MPD with dop \"no\"); "
                            "PipeWire plays DSD files as PCM. On by default from driver 0.12.15 (off on "
                            "0.12.14). Asks for your password, and stays set after a reboot.",
-                           "hint", wrap=True))
+                           "hint", wrap=True)
+        self.dsd_hint_ae9 = self.dsd_hint.text()
+        dl.addWidget(self.dsd_hint)
         self.dsd_box.setVisible(False)
         self.lay.addWidget(self.dsd_box)
 
@@ -4420,6 +4433,10 @@ class SettingsPage(Page):
         self.rates_banner.setVisible(rates == "0")
         self.phantom_box.setVisible(self.card.has(C.HU_PHANTOM) and self.card.writable(C.HU_PHANTOM))
         self.dsd_box.setVisible(C.has_native_dsd())
+        ae7 = C.model().key == "ae7"
+        self.dsd.setText("Native DSD64 (experimental)" if ae7 else "Native DSD64")
+        self.dsd.setToolTip(DSD_TIP_AE7 if ae7 else DSD_TIP)
+        self.dsd_hint.setText(DSD_HINT_AE7 if ae7 else self.dsd_hint_ae9)
         self.dsd.blockSignals(True)
         self.dsd.setChecked(C.native_dsd_on())
         self.dsd.blockSignals(False)

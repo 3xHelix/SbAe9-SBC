@@ -462,3 +462,55 @@ class AE9UnchangedTest(S.AppTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AE7NativeDsdTest(AE7Case):
+    """Driver 0.14.2: the AE-7's own DSD option (ae7_dsd), which needs pcm_dsd too."""
+
+    def setup_card(self):
+        super().setup_card()
+        S.PARAMS["ae7_dsd"] = "N"
+
+    def test_switch_shows_with_the_option(self):
+        self.assertTrue(C.has_native_dsd())
+        pg = self.page(pages.SettingsPage)
+        pg.refresh()
+        self.assertFalse(pg.dsd_box.isHidden())
+        self.assertFalse(pg.dsd.isChecked())
+        self.assertEqual(pg.dsd.text(), "Native DSD64 (experimental)")
+        self.assertEqual(pg.dsd_hint.text(), pages.DSD_HINT_AE7)
+        self.assertIn("hw:AE7,0", pg.dsd.toolTip())
+        S.PARAMS["ae7_dsd"] = "Y"
+        pg.refresh()
+        self.assertTrue(pg.dsd.isChecked())
+
+    def test_on_needs_pcm_dsd_too(self):
+        S.PARAMS.update({"ae7_dsd": "Y", "pcm_dsd": "N"})
+        self.assertFalse(C.native_dsd_on())
+
+    def test_script_writes_its_own_option_and_file(self):
+        s = C.native_dsd_script(True)
+        self.assertIn("echo 1 > /sys/module/snd_hda_codec_creative_ae9/parameters/ae7_dsd", s)
+        self.assertIn("options snd-hda-codec-creative-ae9 ae7_dsd=1", s)
+        self.assertIn("> /etc/modprobe.d/ae9-ae7-dsd.conf", s)
+        self.assertNotIn("ae9-dsd.conf", s)              # pcm_dsd is already on
+        self.assertNotIn("ae7-override.conf", s)
+        off = C.native_dsd_script(False)
+        self.assertIn("ae7_dsd=0", off)
+        self.assertNotIn("pcm_dsd", off)
+
+    def test_script_turns_pcm_dsd_on_when_off(self):
+        S.PARAMS["pcm_dsd"] = "N"
+        s = C.native_dsd_script(True)
+        self.assertIn("echo 1 > /sys/module/snd_hda_codec_creative_ae9/parameters/pcm_dsd", s)
+        self.assertIn("> /etc/modprobe.d/ae9-dsd.conf", s)
+
+
+class AE7NoDsdOptionTest(AE7Case):
+    """Driver 0.14.1: no ae7_dsd, so no switch (pcm_dsd alone isn't the AE-7's)."""
+
+    def test_hidden(self):
+        self.assertFalse(C.has_native_dsd())
+        pg = self.page(pages.SettingsPage)
+        pg.refresh()
+        self.assertTrue(pg.dsd_box.isHidden())
