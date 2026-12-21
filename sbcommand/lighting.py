@@ -285,8 +285,10 @@ def offered(card):
     control; on ca0132 the model's "lighting" feature (the AE-5). Never the
     AE-9 or the AE-7."""
     if C.on_our_driver():
+        # only once the driver has lighting: the master and a zone's colours
         return (C.board() is not None and C.model().key == "ae5" and card is not None
-                and card.has(CONTROLS["master"]))
+                and card.has(CONTROLS["master"])
+                and (card.has(CONTROLS["internal_colors"]) or card.has(CONTROLS["external_colors"])))
     return bool(C.feature("lighting", True))
 
 

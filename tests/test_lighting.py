@@ -419,6 +419,15 @@ class OursNoMasterTest(OursCase):
         self.assertTrue(pg.missing.isVisibleTo(pg))
 
 
+class OursMasterOnlyTest(OursCase):
+    """A driver with the master switch but no zone colours: not offered."""
+    skip = ("internal_colors", "external_colors")
+
+    def test_hidden_without_any_colours(self):
+        self.assertFalse(window.page_offered(lighting_entry(), self.ctx.card))
+        self.assertTrue(nav_button(self.window()).isHidden())
+
+
 class OursShownTest(OursCase):
     def test_shown(self):
         self.assertEqual(C.model().key, "ae5")
