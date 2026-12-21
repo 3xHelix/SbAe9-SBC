@@ -69,7 +69,8 @@ doesn't have:
   after SBX and the EQ), Line-In's own level, the Noise Reduction strength,
   and speaker distances up to 200 cm.
 - **Not there:** the head unit, optical in, the optical mirror (driver
-  0.14.0; there from 0.14.1), the encoder (so no Encoder page), native DSD, 176.4 kHz, a 24-bit
+  0.14.0; there from 0.14.1), the encoder (so no Encoder page), native DSD (there, experimental, from driver
+  0.14.2: Settings → Device), 176.4 kHz, a 24-bit
   playback choice (the AE-7 plays 32-bit), the mic monitor.
 - **Not tested yet:** in 5.1, the Rear jack and the center channel (the
   front pair has been heard, and the subwoofer channel on the C/Sub jack
@@ -372,7 +373,7 @@ ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
 python3 -m unittest discover -s tests
 ```
 
-About 720 tests, done in under a minute, no card needed. They run
+About 800 tests, done in under a minute, no card needed. They run
 against a fake AE-9 and a fake PipeWire with settings in a temp folder, so
 nothing touches your card, your PipeWire or `~/.config`.
 

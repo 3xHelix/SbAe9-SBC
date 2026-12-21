@@ -3,26 +3,18 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.30.0 (2026-12-20)
 
 - AE-7: the Native DSD64 switch (Settings → Device) for driver 0.14.2's
   experimental AE-7 DSD (its ae7_dsd option): Direct Mode, DSD64, stereo, for
   players that open the card directly. Shown only on a driver that has it.
 - AE-5 Lighting rebuilt in the style of Creative's panel: on/off, profiles
-  (built-in and your own), colour editor with RGB / hex fields, presets and a
-  wheel, brightness, LED count and a preview. On the kernel's ca0132 driver:
-  static colours on the strip. On SbAe9-Drv: motions (Wave, Cycle, Aurora,
-  Mood, Pulsate) for the card's LEDs and the strip, once a driver has
-  lighting controls (not yet).
-- AE-5 Lighting motions timed and coloured as on Creative's panel, at the
-  Normal speed. Wave: the colours loop along the LEDs, 200 ms per LED in
-  four 50 ms fades. Wave Rainbow: a fixed hue wheel in hard steps (200 ms on
-  the card, 100 ms on the strip). Pulsate: every LED in its own colour,
-  21 levels up and down in 1.37 s. Aurora: its own seven colours on a
-  25-second script. Solo Orange is #fc5e00. The card's own LEDs take one
-  colour each (5) for Solo, Wave and Pulsate. Motions run on the wall clock,
-  so they keep their speed when the machine is busy. Mood, Cycle, the other
-  speeds and Direction are still our own guesses.
+  (built-in and your own), a colour editor with RGB / hex fields, presets and
+  a wheel, brightness, the LED count and a preview. On the kernel's ca0132
+  driver: static colours on the strip. On SbAe9-Drv: the card's own LEDs
+  and the strip, with Creative's motions (Wave, Wave Rainbow, Pulsate and
+  Aurora timed as theirs; Mood and Cycle our own for now), once a driver
+  has lighting controls (not yet: the page stays hidden until then).
 
 ## 0.29.0 (2026-12-20)
 
