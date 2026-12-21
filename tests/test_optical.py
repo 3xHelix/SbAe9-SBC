@@ -264,6 +264,52 @@ class OtherInputTest(S.AppTestCase):
         sec.set_default.click()
         self.assertTrue(any(c[:2] == ("wpctl", "set-default") and c[2] == "997" for c in S.PW.calls))
 
+    def _loopbacks(self):
+        return [args for prog, args in S.PW.processes if prog == "pw-loopback"]
+
+    def test_rear_rca_listen(self):
+        """Listen, as the mic's: the RCA in through PipeWire to whatever
+        output is the default (no playback target given)."""
+        S.PW.add_rear_rca()
+        pg, secs = self.other()
+        sec = secs["rear_rca"]
+        self.assertTrue(sec.listen_row.isVisible())
+        self.assertFalse(sec.listen.isChecked())
+        sec.listen.setChecked(True)
+        S.process()
+        self.assertTrue(pg.ctx.rca_monitor.running)
+        args = self._loopbacks()[-1]
+        self.assertEqual(args[args.index("-C") + 1], "alsa_input.ae9_rear_rca")
+        self.assertEqual(args[args.index("-n") + 1], "sbae9-rca-monitor")
+        self.assertNotIn("-P", args)                       # the default output, whichever
+        self.assertIn("media.role=Music", args[args.index("--playback-props") + 1])
+        self.assertFalse(pg.ctx.monitor.running)           # the mic's Listen is its own
+        sec.listen.setChecked(False)
+        S.process()
+        self.assertFalse(pg.ctx.rca_monitor.running)
+
+    def test_rear_rca_listen_stops_when_the_source_goes(self):
+        S.PW.add_rear_rca()
+        pg, secs = self.other()
+        sec = secs["rear_rca"]
+        sec.listen.setChecked(True)
+        S.process()
+        S.PW.objects = [o for o in S.PW.objects
+                        if (o.get("info") or {}).get("props", {}).get("node.name")
+                        != "alsa_input.ae9_rear_rca"]
+        pg.ctx.pw.refresh()
+        S.process(20)
+        pg.refresh()
+        self.assertFalse(pg.ctx.rca_monitor.running)
+        self.assertFalse(sec.listen_row.isVisible())
+
+    def test_no_listen_on_the_other_inputs(self):
+        S.PW.add_optical_in()
+        S.PW.add_what_u_hear()
+        pg, secs = self.other()
+        self.assertFalse(secs["optical_in"].listen_row.isVisible())
+        self.assertFalse(secs["what_u_hear"].listen_row.isVisible())
+
     def _metered(self):
         """The source of the last level-meter start."""
         recs = [args for prog, args in S.PW.processes if prog == "pw-record"]

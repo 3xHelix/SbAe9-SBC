@@ -5,6 +5,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-9: Listen for the head unit's rear RCA in (Recording → Other Input),
+  as the mic has: it plays the input live on the current output, with a
+  short delay.
 - AE-9: with the optical mirror on, Playback → Digital says when optical
   stays silent: the driver mirrors only a 24-bit, stereo main stream, and
   not 176.4 kHz.

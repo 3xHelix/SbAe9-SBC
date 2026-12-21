@@ -46,6 +46,8 @@ class Context(QObject):
         self.pw = pipewire.Watcher(self)
         self.tone = pipewire.TestTone(self)
         self.monitor = pipewire.MicMonitor(self)
+        # the head unit's rear RCA in, to the default output (Recording → Other Input)
+        self.rca_monitor = pipewire.MicMonitor(self, "sbae9-rca-monitor", "rear RCA listen", "Music")
         self.meter = pipewire.LevelMeter(self)
         # Keep PipeWire's rate inside what the card takes right now: Direct
         # Mode, the 5.1 profile and the driver's pcm_rates all change that.
@@ -1120,5 +1122,6 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         self.ctx.tone.stop()
         self.ctx.monitor.stop()
+        self.ctx.rca_monitor.stop()
         self.ctx.meter.stop()
         super().closeEvent(e)

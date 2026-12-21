@@ -2801,7 +2801,7 @@ class InputSection(QWidget):
     its PipeWire source with Set Default, or how to set it up."""
 
     def __init__(self, key, title, default_name, device, about, conf, rate_choice=False,
-                 meter=False, profile=False):
+                 meter=False, profile=False, listen=None):
         super().__init__()
         self.profile = profile      # driver 0.11.0+'s card profile makes this source
         self.key, self.default_name, self.device = key, default_name, device
@@ -2855,11 +2855,35 @@ class InputSection(QWidget):
         lay.addWidget(self.meter_row)
         self.meter_row.setVisible(False)
         self.has_meter = meter
+        # Listen, as the mic's: the input through PipeWire to the default output
+        self.monitor = listen
+        self.listen_row = QWidget()
+        lr = QHBoxLayout(self.listen_row)
+        lr.setContentsMargins(0, 0, 0, 0)
+        lr.setSpacing(12)
+        lr.addWidget(label("Listen"))
+        self.listen = ToggleSwitch()
+        self.listen.toggled.connect(self._listen)
+        lr.addWidget(self.listen)
+        self.listen_lbl = label("Hear it live on the current output, with a short delay", "muted")
+        self.listen_lbl.setToolTip("Plays this input through the default output, whichever that is")
+        lr.addWidget(self.listen_lbl)
+        lr.addStretch()
+        lay.addWidget(self.listen_row)
+        self.listen_row.setVisible(False)
+        if listen is not None:
+            listen.state.connect(lambda on: self.listen.setCheckedSilently(on))
         self.conf_path = None
         self.note = label("", "hint", wrap=True)
         lay.addWidget(self.note)
         self.node = None
         self.setVisible(False)
+
+    def _listen(self, on):
+        if on and self.node:
+            self.monitor.start(self.node["name"])
+        else:
+            self.monitor.stop()
 
     def _pick_rate(self, i):
         rate = self.rate.itemData(i)
@@ -2951,6 +2975,11 @@ class InputSection(QWidget):
         has = bool(self.node) or C.has_capture_pcm(self.device) or (
             self.key == "optical_in" and card.has(C.OPTICAL_OUT) and C.feature("optical_in", True))
         self.setVisible(has)
+        if self.monitor is not None:
+            self.listen_row.setVisible(bool(self.node))
+            if not self.node and self.monitor.running:
+                self.monitor.stop()          # its source went away
+            self.listen.setCheckedSilently(self.monitor.running)
         if not has:
             return False
         found = bool(self.node)
@@ -3197,7 +3226,8 @@ class RecordingPage(Page):
                          "input Aux). Records alongside the mic, as its own device, at 44.1 to "
                          "192 kHz. There's no level control yet, and the level is low: about "
                          "-45 dBFS for a -20 dBFS source.",
-                         "ae9-rear-rca-in.conf", meter=True, profile=True),
+                         "ae9-rear-rca-in.conf", meter=True, profile=True,
+                         listen=ctx.rca_monitor),
         ]
         for sec in self.inputs:
             other.addWidget(sec)

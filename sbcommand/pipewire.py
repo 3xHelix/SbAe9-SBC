@@ -953,12 +953,16 @@ class TestTone(QObject):
 
 
 class MicMonitor(QObject):
-    """'Listen to this device': loops the AE-9 input to the default output."""
+    """'Listen to this device': loops an AE-9 input (the mic, or the head
+    unit's rear RCA) to the default output, whichever that is: PipeWire
+    places the loopback's playback side there and moves it with the default."""
     state = Signal(bool)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, name="sbae9-mic-monitor", what="mic monitor",
+                 role="Communication"):
         super().__init__(parent)
         self._proc = None
+        self._name, self._what, self._role = name, what, role
 
     @property
     def running(self):
@@ -969,10 +973,10 @@ class MicMonitor(QObject):
         self._proc = QProcess(self)
         self._proc.finished.connect(self._done)
         self._proc.start("pw-loopback", [
-            "-n", "sbae9-mic-monitor", "-l", "20",
+            "-n", self._name, "-l", "20",
             "-C", source_name,
-            "--capture-props", C.for_card('{ node.description="AE-9 mic monitor" node.dont-reconnect=true }'),
-            "--playback-props", C.for_card('{ media.role=Communication node.description="AE-9 mic monitor" }'),
+            "--capture-props", C.for_card(f'{{ node.description="AE-9 {self._what}" node.dont-reconnect=true }}'),
+            "--playback-props", C.for_card(f'{{ media.role={self._role} node.description="AE-9 {self._what}" }}'),
         ])
         self.state.emit(True)
 
