@@ -1,33 +1,115 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lighting: the AE-5's RGB LED strip, through the kernel's ca0132 driver
-(newer kernels only: "AE-5 LED Strip" and "AE-5 LED Strip Count").
+"""Lighting: the AE-5 / AE-5 Plus LEDs (experimental).
 
-Each write of the strip sends one frame to it, which briefly reprograms the
-card's audio serializer (about 10 ms): so the page writes only when the user
-changes something, at most every WRITE_MS, and has no animations."""
+Two ways to the card, picked by its driver, behind the same small interface
+(caps / read / apply), so the page is plain UI over either:
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QColorDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                               QSlider, QSpinBox, QWidget)
+  OurDriverLighting  our driver (SbAe9-Drv): the card's own 5 LEDs
+                     ("Internal") and the LED strip on its header
+                     ("External"). The card never animates by itself, as on
+                     Windows: the app sends every frame. Motions run in
+                     LightingEngine, owned by the app (ctx.lighting), so they
+                     keep going when the page is left. The driver's controls
+                     are PROVISIONAL (CONTROLS below).
+  Ca0132Lighting     the kernel's ca0132 driver (newer kernels: "AE-5 LED
+                     Strip" / "AE-5 LED Strip Count"): the strip only, static
+                     colours. Each write briefly reprograms the card's audio
+                     serializer (about 10 ms), so the page writes only on the
+                     user's changes, at most every WRITE_MS, and never
+                     animates.
+
+Nothing is written when the page opens or refreshes; the engine writes only
+while a motion runs, or after a change by the user."""
+
+import copy
+import math
+
+from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QConicalGradient, QPainter, QPen, QRadialGradient
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+                               QLineEdit, QMessageBox, QPushButton, QSizePolicy, QSlider, QSpinBox,
+                               QVBoxLayout, QWidget)
 
 from . import card as C
 from .pages import Page
-from .widgets import Segmented, Throttle, label
+from .widgets import Segmented, Throttle, ToggleSwitch, label
 
-WRITE_MS = 100
+WRITE_MS = 100          # the page's writes, at most this often (both drivers)
+FPS = 15                # the engine's frames, at most this many a second
 
-OFF, SINGLE, GRADIENT = "off", "single", "gradient"
-MODE_LABELS = {OFF: "Off", SINGLE: "Single colour", GRADIENT: "Gradient"}
+# Our driver's LED controls. PROVISIONAL: proposed to the driver, not
+# confirmed; every name the app uses is here and only here.
+CONTROLS = {
+    "master": "LED Lighting Switch",                    # bool: all lighting
+    "internal_switch": "LED Internal Switch",           # bool: the card's own LEDs
+    "external_switch": "LED External Switch",           # bool: the strip on the header
+    "internal_colors": "LED Internal Colors",           # bytes: 5 LEDs x R,G,B
+    "internal_brightness": "LED Internal Brightness",   # int: range read from the control
+    "external_colors": "LED External Colors",           # bytes: up to 100 LEDs x R,G,B
+    "external_brightness": "LED External Brightness",   # int: 0..100 (range read anyway)
+    "external_count": "LED External Count",             # int: 1..100, default 10
+}
+
+INTERNAL, EXTERNAL = "internal", "external"
+ZONES = (INTERNAL, EXTERNAL)
+ZONE_LABELS = {INTERNAL: "Internal", EXTERNAL: "External"}
+INTERNAL_LEDS = 5
+DEFAULT_COUNT = 10
+
+
+def ctl(zone, what):
+    return CONTROLS.get(f"{zone}_{what}")
+
+
+# --- motions (app side) -----------------------------------------------------------
+SOLO, AURORA, MOOD, CYCLE, WAVE, PULSATE = "Solo", "Aurora", "Mood", "Cycle", "Wave", "Pulsate"
+GRADIENT = "Gradient"                          # the ca0132 strip's static extra (ours too: no)
+MOTIONS = (SOLO, AURORA, MOOD, CYCLE, WAVE, PULSATE)
+STATIC = (SOLO, GRADIENT)
+# how many colours a motion takes (Creative's counts aren't known: a guess)
+MAX_COLORS = {SOLO: 1, AURORA: 7, MOOD: 2, CYCLE: 7, WAVE: 7, PULSATE: 2, GRADIENT: 2}
+MIN_COLORS = {GRADIENT: 2}
+SPEEDS = ("Slower", "Slow", "Normal", "Fast", "Faster", "Fastest")
+# seconds for one cycle of a motion (Mood takes twice as long)
+SPEED_PERIODS = {"Slower": 12.0, "Slow": 8.0, "Normal": 5.0, "Fast": 3.0, "Faster": 2.0,
+                 "Fastest": 1.2}
+FORWARD, REVERSE = "Forward", "Reverse"        # provisional: Creative's values aren't known
+DIRECTIONS = (FORWARD, REVERSE)
+MOVING = (AURORA, WAVE)                        # motions a direction changes
+
+RAINBOW = ["#ff0000", "#ff8000", "#ffe000", "#00ff40", "#00d0ff", "#2040ff", "#a000ff"]
+PERSONAL = "Personal"
+# Creative's built-in profiles by name; the colours are ours
+BUILTIN = [
+    {"name": "Wave Rainbow", "motion": WAVE, "speed": "Normal", "colors": RAINBOW},
+    {"name": "Solo Orange", "motion": SOLO, "speed": "Normal", "colors": ["#ff6a00"]},
+    {"name": "Wave Ice Blue", "motion": WAVE, "speed": "Slow",
+     "colors": ["#00e5ff", "#e8fbff", "#0070ff"]},
+    {"name": "Pulsate Red", "motion": PULSATE, "speed": "Normal", "colors": ["#ff0000"]},
+    {"name": "Wave Fire", "motion": WAVE, "speed": "Fast",
+     "colors": ["#ff0000", "#ff4000", "#ffa000", "#ff2000"]},
+    {"name": "Wave Green", "motion": WAVE, "speed": "Normal",
+     "colors": ["#00ff40", "#007a20", "#a0ff00"]},
+    {"name": "Wave Blue", "motion": WAVE, "speed": "Normal",
+     "colors": ["#0030ff", "#00a0ff", "#000090"]},
+    {"name": "Mood Yellow", "motion": MOOD, "speed": "Slow", "colors": ["#ffd000"]},
+]
 PRESETS = ("#ff0000", "#ff6a00", "#ffd000", "#00ff40", "#00c8ff", "#2040ff", "#b000ff", "#ffffff")
-DEFAULT_STATE = {"mode": SINGLE, "colors": ["#ff0000", "#0040ff"], "brightness": 100}
+MAX_USER_PRESETS = 8
 
 NO_CONTROLS = ("This kernel's ca0132 driver doesn't have the AE-5's LED strip controls yet; "
                "newer kernels add them.")
 NO_BYTES = ("The kernel has the AE-5's LED strip controls, but this version of the app "
             "can't write them yet.")
+NO_DRIVER_CONTROLS = "Lighting needs a newer SbAe9-Drv; this one has no lighting controls yet."
+HINT_OURS = ("Lighting on SbAe9-Drv (experimental). The app sends the motions to the card, "
+             "so they run while the app runs.")
+HINT_CA0132 = ("Lighting for the AE-5's LED strip, through the kernel's ca0132 driver "
+               "(experimental). Static colours only: each change briefly reprograms the card's "
+               "audio path, so the strip changes only when you change it here.")
 
 
+# --- colours ------------------------------------------------------------------------
 def rgb(hex_color):
     c = QColor(hex_color)
     return (c.red(), c.green(), c.blue())
@@ -42,70 +124,566 @@ def scaled(color, brightness):
     return tuple(round(v * brightness / 100) for v in color)
 
 
-def render(mode, colors, brightness, count):
-    """The strip's LEDs (r, g, b) for a mode: `count` lit, the rest dark."""
-    count = max(1, min(C.LED_STRIP_MAX, int(count)))
-    a, b = (rgb(c) for c in colors[:2])
-    if mode == SINGLE:
-        lit = [a] * count
-    elif mode == GRADIENT:
-        lit = []
-        for i in range(count):
-            t = i / (count - 1) if count > 1 else 0.0
-            lit.append(tuple(round(x + (y - x) * t) for x, y in zip(a, b)))
-    else:
-        lit = [(0, 0, 0)] * count
-    lit = [scaled(c, brightness) for c in lit]
-    return lit + [(0, 0, 0)] * (C.LED_STRIP_MAX - count)
+def _mix(a, b, t):
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
-def guess(leds, count):
-    """Best guess at the mode the strip shows: (mode, first colour, last)."""
-    lit = leds[:max(1, count)]
-    if not any(any(c) for c in lit):
-        return OFF, None, None
-    if all(c == lit[0] for c in lit):
-        return SINGLE, lit[0], None
-    return GRADIENT, lit[0], lit[-1]
+def _palette_at(pal, p):
+    """The palette as a loop: p 0..1 runs through every colour and back."""
+    if len(pal) == 1:
+        return pal[0]
+    x = (p % 1.0) * len(pal)
+    i = int(x) % len(pal)
+    return _mix(pal[i], pal[(i + 1) % len(pal)], x - int(x))
 
 
-class ColorButton(QPushButton):
-    """A swatch that opens a colour picker; the colour follows the picker
-    live (the page throttles the writes)."""
+def frame(motion, colors, n, t=0.0, speed="Normal", direction=FORWARD):
+    """The n LEDs (r, g, b) of `motion` at `t` seconds, at full brightness."""
+    pal = [rgb(c) for c in colors] or [(255, 255, 255)]
+    n = max(1, int(n))
+    phase = t / SPEED_PERIODS.get(speed, SPEED_PERIODS["Normal"])
+    sign = -1 if direction == REVERSE else 1
+    if motion == GRADIENT:
+        a, b = pal[0], pal[1] if len(pal) > 1 else pal[0]
+        return [_mix(a, b, i / (n - 1) if n > 1 else 0.0) for i in range(n)]
+    if motion == WAVE:          # the palette as a band moving along the LEDs
+        return [_palette_at(pal, i / n - sign * phase) for i in range(n)]
+    if motion == CYCLE:         # every LED the same, fading through the palette
+        return [_palette_at(pal, phase)] * n
+    if motion == AURORA:        # slow drifting bands, brighter and dimmer
+        out = []
+        for i in range(n):
+            x = i / n
+            p = 0.5 * x - 0.5 * sign * phase + 0.12 * math.sin(2 * math.pi * (1.5 * x + phase))
+            level = 0.6 + 0.4 * math.sin(2 * math.pi * (2 * x - 0.7 * sign * phase))
+            out.append(scaled(_palette_at(pal, p), 100 * level))
+        return out
+    if motion == MOOD:          # a slow breath, or a fade between two colours
+        s = 0.5 - 0.5 * math.cos(math.pi * phase)
+        if len(pal) == 1:
+            return [scaled(pal[0], 100 * (0.45 + 0.55 * s))] * n
+        return [_mix(pal[0], pal[1], s)] * n
+    if motion == PULSATE:       # pulses from dark, each pulse the next colour
+        k = int(phase) % len(pal)
+        return [scaled(pal[k], 100 * math.sin(math.pi * (phase % 1.0)) ** 2)] * n
+    return [pal[0]] * n         # Solo
 
-    def __init__(self, on_color, size=(44, 28)):
+
+def in_use(motion, colors):
+    """The colours a motion uses: the first MAX_COLORS of the zone's list
+    (which keeps the rest for another motion), at least MIN_COLORS."""
+    cols = list(colors[:MAX_COLORS.get(motion, 7)]) or ["#ffffff"]
+    while len(cols) < MIN_COLORS.get(motion, 1):
+        cols.append(colors[len(cols)] if len(colors) > len(cols) else "#0040ff")
+    return cols
+
+
+# --- state and settings -----------------------------------------------------------
+def default_zone(zone):
+    z = {"on": True, "profile": PERSONAL, "motion": SOLO, "speed": "Normal",
+         "direction": FORWARD, "colors": ["#ff0000", "#0040ff"], "brightness": 100}
+    if zone == EXTERNAL:
+        z["count"] = DEFAULT_COUNT
+    z["personal"] = look(z)
+    return z
+
+
+def look(z):
+    """A zone's look: what a profile holds."""
+    return {"motion": z["motion"], "speed": z["speed"], "direction": z["direction"],
+            "colors": list(z["colors"])}
+
+
+def _valid_colors(cols):
+    return (isinstance(cols, list) and cols
+            and all(isinstance(c, str) and QColor(c).isValid() for c in cols))
+
+
+def _clean_look(d, into):
+    if not isinstance(d, dict):
+        return into
+    if d.get("motion") in MOTIONS + (GRADIENT,):
+        into["motion"] = d["motion"]
+    if d.get("speed") in SPEEDS:
+        into["speed"] = d["speed"]
+    if d.get("direction") in DIRECTIONS:
+        into["direction"] = d["direction"]
+    if _valid_colors(d.get("colors")):
+        into["colors"] = [QColor(c).name() for c in d["colors"][:7]]
+    return into
+
+
+def load_state(settings):
+    """settings["lighting"] as the page's state. Reads the first version's
+    {"mode", "colors", "brightness"} (the ca0132 strip) as the External zone."""
+    st = {"on": True, "zone": None, "zones": {z: default_zone(z) for z in ZONES},
+          "profiles": [], "presets": []}
+    saved = settings["lighting"]
+    if not isinstance(saved, dict):
+        return st
+    ext = st["zones"][EXTERNAL]
+    if "zones" not in saved:                      # the first version
+        mode = saved.get("mode")
+        if mode == "off":
+            st["on"] = False
+        elif mode == "gradient":
+            ext["motion"] = GRADIENT
+        cols = saved.get("colors")
+        if _valid_colors(cols):
+            ext["colors"] = [QColor(c).name() for c in cols[:7]]
+        b = saved.get("brightness")
+        if isinstance(b, int) and 0 <= b <= 100:
+            ext["brightness"] = b
+        ext["personal"] = look(ext)
+        return st
+    st["on"] = bool(saved.get("on", True))
+    if saved.get("zone") in ZONES:
+        st["zone"] = saved["zone"]
+    for zone in ZONES:
+        d = (saved.get("zones") or {}).get(zone)
+        if not isinstance(d, dict):
+            continue
+        z = st["zones"][zone]
+        _clean_look(d, z)
+        z["on"] = bool(d.get("on", True))
+        if isinstance(d.get("profile"), str):
+            z["profile"] = d["profile"]
+        b = d.get("brightness")
+        if isinstance(b, int) and 0 <= b <= 100:
+            z["brightness"] = b
+        n = d.get("count")
+        if zone == EXTERNAL and isinstance(n, int) and 1 <= n <= C.LED_STRIP_MAX:
+            z["count"] = n
+        z["personal"] = _clean_look(d.get("personal"), look(z))
+    for p in saved.get("profiles") or []:
+        if isinstance(p, dict) and isinstance(p.get("name"), str) and p["name"].strip():
+            st["profiles"].append(dict(_clean_look(p, look(default_zone(EXTERNAL))),
+                                       name=p["name"].strip()))
+    st["presets"] = [QColor(c).name() for c in (saved.get("presets") or [])
+                     if isinstance(c, str) and QColor(c).isValid()][:MAX_USER_PRESETS]
+    return st
+
+
+def save_state(settings, st):
+    ext = st["zones"][EXTERNAL]
+    out = copy.deepcopy({k: st[k] for k in ("on", "zone", "zones", "profiles", "presets")})
+    # the first version's keys too (an older app reads the strip from them)
+    out["mode"] = ("off" if not st["on"] else "gradient" if ext["motion"] == GRADIENT
+                   else "single")
+    out["colors"] = in_use(GRADIENT, ext["colors"])
+    out["brightness"] = ext["brightness"]
+    settings["lighting"] = out
+
+
+def builtin(name):
+    return next((p for p in BUILTIN if p["name"] == name), None)
+
+
+# --- the page's availability --------------------------------------------------------
+def offered(card):
+    """The Lighting page: on our driver an AE-5 whose driver has the master
+    control; on ca0132 the model's "lighting" feature (the AE-5). Never the
+    AE-9 or the AE-7."""
+    if C.on_our_driver():
+        return (C.board() is not None and C.model().key == "ae5" and card is not None
+                and card.has(CONTROLS["master"]))
+    return bool(C.feature("lighting", True))
+
+
+# --- the motion engine (our driver) -------------------------------------------------
+class LightingEngine(QObject):
+    """Sends the motions' frames to our driver's Colors controls, at most
+    FPS a second. Owned by the app (ctx.lighting): runs with the page closed.
+    Nothing on ca0132. Stops when the card goes, on stop() (app close), and
+    for a zone when its switch or the master is off (hide()).
+
+    show(zone, z): a zone's look now (one frame) and, for a motion, on every
+    tick. z: {"motion", "speed", "direction", "colors", "n", "scale"}; scale:
+    a brightness percent to put in the colours (None: the driver's own
+    brightness control does it)."""
+    frame_shown = Signal(str, list)
+    autorun = True          # tests: False, and tick() by hand
+
+    def __init__(self, card, settings, parent=None):
+        super().__init__(parent)
+        self.card, self.settings = card, settings
+        # its frames come back as events: no page needs to hear of them
+        card.quiet.update({CONTROLS["internal_colors"], CONTROLS["external_colors"]})
+        self.t = 0.0
+        self.zones = {}
+        self.timer = QTimer(self)
+        self.timer.setInterval(round(1000 / FPS))
+        self.timer.timeout.connect(self.tick)
+        card.connection_changed.connect(self._on_connection)
+        QTimer.singleShot(0, self.resume)
+
+    def active(self):
+        return (C.on_our_driver() and self.card.present and self.card.has(CONTROLS["master"]))
+
+    def animating(self):
+        return [zone for zone, z in self.zones.items() if z["motion"] not in STATIC]
+
+    def show(self, zone, z):
+        if not self.active():
+            self.stop()
+            return
+        self.zones[zone] = dict(z)
+        self._push(zone)
+        self._run()
+
+    def hide(self, zone):
+        self.zones.pop(zone, None)
+        self._run()
+
+    def stop(self):
+        self.zones.clear()
+        self.timer.stop()
+
+    def _run(self):
+        if self.animating() and self.autorun:
+            if not self.timer.isActive():
+                self.timer.start()
+        else:
+            self.timer.stop()
+
+    def tick(self):
+        """One frame of every running motion."""
+        if not self.active():
+            self.stop()
+            return
+        self.t += 1 / FPS
+        for zone in self.animating():
+            self._push(zone)
+
+    def frame_of(self, zone):
+        z = self.zones[zone]
+        leds = frame(z["motion"], in_use(z["motion"], z["colors"]), z["n"], self.t, z["speed"],
+                     z["direction"])
+        if z.get("scale") is not None:
+            leds = [scaled(c, z["scale"]) for c in leds]
+        return leds
+
+    def _push(self, zone):
+        leds = self.frame_of(zone)
+        self.card.set_led_colors(ctl(zone, "colors"), leds)
+        self.frame_shown.emit(zone, leds)
+
+    def _on_connection(self, present):
+        if present:
+            self.resume()
+        else:
+            self.stop()
+
+    def resume(self):
+        """The remembered motions, when the card is (back) on our driver and
+        its switches are on: only moving ones, so a static look is never
+        written by just starting the app."""
+        if not self.active():
+            self.stop()
+            return
+        backend = OurDriverLighting(self.card, self)
+        st = load_state(self.settings)
+        backend.read(st)
+        if not st["on"]:
+            return
+        for zone, cap in backend.caps()["zones"].items():
+            z = st["zones"][zone]
+            if cap["colors"] and z["on"] and z["motion"] not in STATIC and zone not in self.zones:
+                self.show(zone, backend.engine_zone(zone, z))
+
+
+# --- the two drivers ----------------------------------------------------------------
+class OurDriverLighting:
+    """Our driver: each zone's switch, brightness and (External) count are
+    controls; its colours are frames from the engine."""
+    kind = "ours"
+    hint = HINT_OURS
+
+    def __init__(self, card, engine):
+        self.card, self.engine = card, engine
+
+    def has(self, zone, what):
+        return self.card.has(ctl(zone, what))
+
+    def caps(self):
+        zones = {}
+        for zone in ZONES:
+            colors = self.card.has_bytes(ctl(zone, "colors"))
+            cap = {"switch": self.has(zone, "switch"), "colors": colors,
+                   "brightness": self.has(zone, "brightness"),
+                   "count": zone == EXTERNAL and self.has(zone, "count"),
+                   "motions": MOTIONS if colors else (), "gradient": False,
+                   "direction": zone == EXTERNAL and colors,
+                   "leds": INTERNAL_LEDS if zone == INTERNAL else C.LED_STRIP_MAX}
+            if cap["switch"] or cap["colors"] or cap["brightness"] or cap["count"]:
+                zones[zone] = cap
+        master = self.card.has(CONTROLS["master"])
+        return {"master": master, "zones": zones if master else {}, "missing": NO_DRIVER_CONTROLS}
+
+    def _pct(self, zone, raw):
+        lo, hi = self.card.int_range(ctl(zone, "brightness"))
+        return 100 if hi <= lo else round(100 * (raw - lo) / (hi - lo))
+
+    def _raw(self, zone, pct):
+        lo, hi = self.card.int_range(ctl(zone, "brightness"))
+        return lo + round((hi - lo) * pct / 100)
+
+    def read(self, st, first=False):
+        """The switches, brightness and count from the card. Never writes."""
+        st["on"] = bool(self.card.get(CONTROLS["master"], st["on"]))
+        for zone in ZONES:
+            z = st["zones"][zone]
+            if self.has(zone, "switch"):
+                z["on"] = bool(self.card.get(ctl(zone, "switch"), z["on"]))
+            if self.has(zone, "brightness"):
+                v = self.card.get(ctl(zone, "brightness"))
+                if isinstance(v, int):
+                    z["brightness"] = max(0, min(100, self._pct(zone, v)))
+            if zone == EXTERNAL and self.has(zone, "count"):
+                n = self.card.get(ctl(zone, "count"))
+                if isinstance(n, int) and n >= 1:
+                    z["count"] = min(n, C.LED_STRIP_MAX)
+
+    def count(self, z, zone):
+        return INTERNAL_LEDS if zone == INTERNAL else z.get("count", DEFAULT_COUNT)
+
+    def engine_zone(self, zone, z):
+        return {"motion": z["motion"], "speed": z["speed"], "direction": z["direction"],
+                "colors": list(z["colors"]), "n": self.count(z, zone),
+                "scale": None if self.has(zone, "brightness") else z["brightness"]}
+
+    def apply(self, st, zones):
+        """Write the user's change: the master, and each zone's switch,
+        brightness, count, and colours (through the engine)."""
+        self.card.set(CONTROLS["master"], bool(st["on"]))
+        for zone in zones:
+            z = st["zones"][zone]
+            if self.has(zone, "switch"):
+                self.card.set(ctl(zone, "switch"), bool(z["on"]))
+            if self.has(zone, "brightness"):
+                self.card.set(ctl(zone, "brightness"), self._raw(zone, z["brightness"]))
+            if zone == EXTERNAL and self.has(zone, "count"):
+                self.card.set(ctl(zone, "count"), int(z["count"]))
+            if st["on"] and z["on"] and self.card.has_bytes(ctl(zone, "colors")):
+                self.engine.show(zone, self.engine_zone(zone, z))
+            else:
+                self.engine.hide(zone)
+
+
+class Ca0132Lighting:
+    """The kernel's ca0132 driver: the strip only (External), static frames
+    written by the app. The master switch off is a dark frame; brightness is
+    in the colours."""
+    kind = "ca0132"
+    hint = HINT_CA0132
+
+    def __init__(self, card):
+        self.card = card
+
+    def caps(self):
+        ok = self.card.has_strip()
+        missing = NO_BYTES if self.card.has(C.LED_STRIP) and not ok else NO_CONTROLS
+        zones = {EXTERNAL: {"switch": False, "colors": True, "brightness": True,
+                            "count": self.card.has(C.LED_STRIP_COUNT), "motions": (),
+                            "gradient": True, "direction": False,
+                            "leds": C.LED_STRIP_MAX}} if ok else {}
+        return {"master": ok, "zones": zones, "missing": missing}
+
+    def led_count(self):
+        n = self.card.get(C.LED_STRIP_COUNT)
+        return n if isinstance(n, int) and 1 <= n <= C.LED_STRIP_MAX else C.LED_STRIP_MAX
+
+    def count(self, z, zone=EXTERNAL):
+        return self.led_count()
+
+    def frame_for(self, st, count=None):
+        z = st["zones"][EXTERNAL]
+        count = max(1, min(C.LED_STRIP_MAX, int(count or self.led_count())))
+        if not st["on"]:
+            return [(0, 0, 0)] * C.LED_STRIP_MAX
+        motion = z["motion"] if z["motion"] in STATIC else SOLO
+        lit = [scaled(c, z["brightness"]) for c in frame(motion, in_use(motion, z["colors"]), count)]
+        return lit + [(0, 0, 0)] * (C.LED_STRIP_MAX - count)
+
+    def read(self, st, first=False):
+        """The count, and on the first read what the strip shows: the
+        remembered look if it's that, else a guess from its colours."""
+        z = st["zones"][EXTERNAL]
+        count = self.led_count()
+        z["count"] = count
+        if not first:
+            return
+        leds = self.card.strip_colors()
+        if leds is None:
+            return
+        if z["motion"] not in STATIC:
+            z["motion"] = SOLO
+        if self.frame_for(st, count)[:count] == leds[:count]:
+            return
+        lit = leds[:count]
+        if not any(any(c) for c in lit):
+            st["on"] = False
+            return
+        st["on"] = True
+        z["brightness"] = 100           # the colours read are as bright as they show
+        z["colors"] = list(z["colors"]) + ["#0040ff"] * (2 - len(z["colors"]))
+        z["colors"][0] = hex_of(lit[0])
+        if all(c == lit[0] for c in lit):
+            z["motion"] = SOLO
+        else:
+            z["motion"] = GRADIENT
+            z["colors"][1] = hex_of(lit[-1])
+        z["profile"] = PERSONAL
+        z["personal"] = look(z)
+
+    def apply(self, st, zones):
+        z = st["zones"][EXTERNAL]
+        if self.card.has(C.LED_STRIP_COUNT):
+            self.card.set(C.LED_STRIP_COUNT, int(z.get("count", DEFAULT_COUNT)))
+        self.card.set_strip_colors(self.frame_for(st))
+
+
+# --- widgets ------------------------------------------------------------------------
+def _swatch_style(hex_color, radius, selected=False):
+    border = "2px solid palette(highlight)" if selected else "1px solid rgba(128,128,128,0.6)"
+    return (f"QPushButton{{background:{hex_color};border:{border};border-radius:{radius}px;"
+            "padding:0;}")
+
+
+class ColorWheel(QWidget):
+    """Hue around, saturation out from the middle (full value): click or drag."""
+    picked = Signal(str)
+
+    def __init__(self, size=150):
         super().__init__()
-        self.on_color = on_color
-        self.color = "#ffffff"
-        self.setFixedSize(*size)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("Pick a colour")
-        self.clicked.connect(self._pick)
-        self._dlg = None
-        self._before = None
+        self.setFixedSize(size, size)
+        self.setCursor(Qt.CrossCursor)
+        self.color = QColor("#ffffff")
 
     def set_color(self, hex_color):
-        self.color = hex_color
-        self.setStyleSheet(f"QPushButton{{background:{hex_color};border:1px solid rgba(128,128,128,0.6);"
-                           "border-radius:6px;}}")
+        self.color = QColor(hex_color)
+        self.update()
 
-    def _pick(self):
-        self._before = self.color
-        dlg = self._dlg = QColorDialog(QColor(self.color), self.window())
-        dlg.setWindowTitle("LED colour")
-        dlg.currentColorChanged.connect(lambda c: self._chosen(c.name()))
-        dlg.colorSelected.connect(lambda c: self._chosen(c.name()))
-        dlg.rejected.connect(self._cancelled)
-        dlg.open()
+    def _geom(self):
+        r = min(self.width(), self.height()) / 2 - 4
+        return QPointF(self.width() / 2, self.height() / 2), r
 
-    def _chosen(self, hex_color):
-        if hex_color != self.color:
-            self.set_color(hex_color)
-            self.on_color(hex_color)
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        c, r = self._geom()
+        hue = QConicalGradient(c, 0)
+        for i in range(13):
+            hue.setColorAt(i / 12, QColor.fromHsvF((i / 12) % 1.0, 1, 1))
+        p.setPen(Qt.NoPen)
+        p.setBrush(hue)
+        p.drawEllipse(c, r, r)
+        white = QRadialGradient(c, r)
+        white.setColorAt(0, QColor(255, 255, 255, 255))
+        white.setColorAt(1, QColor(255, 255, 255, 0))
+        p.setBrush(white)
+        p.drawEllipse(c, r, r)
+        h, s = max(0.0, self.color.hsvHueF()), self.color.hsvSaturationF()
+        a = h * 2 * math.pi
+        m = QPointF(c.x() + math.cos(a) * s * r, c.y() - math.sin(a) * s * r)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor("#000000"), 3))
+        p.drawEllipse(m, 6, 6)
+        p.setPen(QPen(QColor("#ffffff"), 1.5))
+        p.drawEllipse(m, 6, 6)
 
-    def _cancelled(self):
-        if self._before is not None:
-            self._chosen(self._before)
+    def color_at(self, x, y):
+        c, r = self._geom()
+        dx, dy = x - c.x(), c.y() - y
+        s = min(1.0, math.hypot(dx, dy) / r)
+        h = (math.atan2(dy, dx) / (2 * math.pi)) % 1.0
+        return QColor.fromHsvF(h, s, 1.0).name()
+
+    def _pick(self, e):
+        pos = e.position()
+        hex_color = self.color_at(pos.x(), pos.y())
+        self.set_color(hex_color)
+        self.picked.emit(hex_color)
+
+    def mousePressEvent(self, e):
+        self._pick(e)
+
+    def mouseMoveEvent(self, e):
+        if e.buttons() & Qt.LeftButton:
+            self._pick(e)
+
+
+class StripPreview(QWidget):
+    """Rows of round swatches, one per LED: [(caption, [(r, g, b)...])]."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.setMinimumWidth(240)
+
+    def set_rows(self, rows):
+        if rows != self.rows:
+            self.rows = rows
+            self.updateGeometry()
+            self.update()
+
+    def _layout(self, width):
+        """[(caption y, [(x, y, d)])] and the height."""
+        out, y = [], 0
+        for _cap, leds in self.rows:
+            d = 18 if len(leds) <= 10 else 12
+            gap = 6 if d == 18 else 4
+            per = max(1, int((width + gap) // (d + gap)))
+            cap_y = y
+            y += 18
+            dots = []
+            for i in range(len(leds)):
+                row, col = divmod(i, per)
+                dots.append((col * (d + gap), y + row * (d + gap), d))
+            y += ((len(leds) - 1) // per + 1) * (d + gap) + 10
+            out.append((cap_y, dots))
+        return out, y
+
+    def sizeHint(self):
+        return QSize(300, max(40, self._layout(300)[1]))
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return max(40, self._layout(w)[1])
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        lay, _h = self._layout(self.width())
+        for (cap, leds), (cap_y, dots) in zip(self.rows, lay):
+            p.setPen(self.palette().color(self.foregroundRole()))
+            p.drawText(QRectF(0, cap_y, self.width(), 16), Qt.AlignLeft | Qt.AlignVCenter, cap)
+            p.setPen(QPen(QColor(128, 128, 128, 150), 1))
+            for (x, y, d), c in zip(dots, leds):
+                p.setBrush(QColor(*c))
+                p.drawEllipse(QRectF(x + 0.5, y + 0.5, d - 1, d - 1))
+
+
+def _small_button(text, tip):
+    b = QPushButton(text)
+    b.setFixedSize(28, 28)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setToolTip(tip)
+    b.setStyleSheet("QPushButton{padding:0;font-size:16px;font-weight:600;}")
+    return b
+
+
+def _labelled(text, w):
+    box = QWidget()
+    v = QVBoxLayout(box)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(6)
+    v.addWidget(label(text, "muted"))
+    v.addWidget(w)
+    return box
 
 
 class LightingPage(Page):
@@ -113,215 +691,601 @@ class LightingPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self.engine = ctx.lighting
+        self.backend = None
+        self.caps = {"master": False, "zones": {}, "missing": ""}
         self._loaded = False
-        self.state = self._stored()
+        self.state = load_state(ctx.settings)
+        self.sel = 0                      # the palette colour being edited
+        self._pending = set()
         self._push = Throttle(self._write, WRITE_MS)
-        self._count_set = Throttle(self._write_count, WRITE_MS)
-        self.header("Lighting")
+        self._push.timer.setParent(self)        # goes with the page
+        self._shown_chips = None
+        self._shown_profiles = None
+        self.engine.frame_shown.connect(self._on_frame)
 
-        self.missing = label(NO_CONTROLS, "muted", wrap=True)
+        # title row: the master switch; at the right, the zone's switch and picker
+        self.master = ToggleSwitch()
+        self.master.setToolTip("All lighting on/off")
+        self.master.toggled.connect(self._master_toggled)
+        row = self.header("Lighting", switch=self.master)
+        self.zone_switch = ToggleSwitch()
+        self.zone_switch.setToolTip("This zone's lighting on/off")
+        self.zone_switch.toggled.connect(self._zone_toggled)
+        row.addWidget(self.zone_switch)
+        self.zone_pick = QComboBox()
+        for zone in ZONES:
+            self.zone_pick.addItem(ZONE_LABELS[zone], zone)
+        self.zone_pick.setMinimumWidth(140)
+        self.zone_pick.currentIndexChanged.connect(self._zone_picked)
+        row.addWidget(self.zone_pick)
+
+        self.missing = label("", "muted", wrap=True)
         self.lay.addWidget(self.missing)
 
-        box = self.box = QFrame()
-        box.setObjectName("card")
-        g = QGridLayout(box)
-        g.setContentsMargins(22, 18, 22, 18)
-        g.setHorizontalSpacing(16)
-        g.setVerticalSpacing(14)
+        self.body = QWidget()
+        hb = QHBoxLayout(self.body)
+        hb.setContentsMargins(0, 0, 0, 0)
+        hb.setSpacing(16)
+        self.box = QFrame()
+        self.box.setObjectName("card")
+        left = QVBoxLayout(self.box)
+        left.setContentsMargins(22, 18, 22, 18)
+        left.setSpacing(16)
+        hb.addWidget(self.box, 3)
 
-        g.addWidget(label("Mode"), 0, 0)
-        self.mode = Segmented(list(MODE_LABELS), labels=MODE_LABELS)
-        self.mode.selected.connect(self._mode_picked)
-        g.addWidget(self.mode, 0, 1, Qt.AlignLeft)
+        # profile
+        self.profile = QComboBox()
+        self.profile.setMinimumWidth(200)
+        self.profile.activated.connect(self._profile_picked)
+        self.add_profile = _small_button("+", "Save these settings as a profile")
+        self.add_profile.clicked.connect(self._save_profile)
+        self.del_profile = _small_button("−", "Delete this profile")
+        self.del_profile.clicked.connect(self._delete_profile)
+        pr = QWidget()
+        prl = QHBoxLayout(pr)
+        prl.setContentsMargins(0, 0, 0, 0)
+        prl.setSpacing(8)
+        prl.addWidget(self.profile)
+        prl.addWidget(self.add_profile)
+        prl.addWidget(self.del_profile)
+        prl.addStretch()
+        left.addWidget(_labelled("Profile", pr))
 
-        self.single_lbl = label("Colour")
-        g.addWidget(self.single_lbl, 1, 0)
-        self.single_row = QWidget()
-        sr = QHBoxLayout(self.single_row)
-        sr.setContentsMargins(0, 0, 0, 0)
-        sr.setSpacing(8)
-        self.color1 = ColorButton(lambda c: self._color_picked(0, c))
-        sr.addWidget(self.color1)
-        sr.addSpacing(10)
-        self.swatches = []
-        for p in PRESETS:
-            b = QPushButton()
-            b.setFixedSize(24, 24)
-            b.setCursor(Qt.PointingHandCursor)
-            b.setToolTip(p)
-            b.setStyleSheet(f"QPushButton{{background:{p};border:1px solid rgba(128,128,128,0.6);"
-                            "border-radius:12px;}}")
-            b.clicked.connect(lambda _=False, p=p: self._preset(p))
-            sr.addWidget(b)
-            self.swatches.append(b)
-        sr.addStretch()
-        g.addWidget(self.single_row, 1, 1)
+        # motion, speed, direction (our driver); the ca0132 strip's style
+        mr = QHBoxLayout()
+        mr.setSpacing(14)
+        self.motion = QComboBox()
+        self.motion.addItems(MOTIONS)
+        self.motion.activated.connect(lambda i: self._look_changed(motion=MOTIONS[i]))
+        self.speed = QComboBox()
+        self.speed.addItems(SPEEDS)
+        self.speed.activated.connect(lambda i: self._look_changed(speed=SPEEDS[i]))
+        self.direction = QComboBox()
+        self.direction.addItems(DIRECTIONS)
+        self.direction.activated.connect(lambda i: self._look_changed(direction=DIRECTIONS[i]))
+        self.motion_w = _labelled("Motion", self.motion)
+        self.speed_w = _labelled("Speed", self.speed)
+        self.direction_w = _labelled("Direction", self.direction)
+        self.style = Segmented([SOLO, GRADIENT], labels={SOLO: "Single colour", GRADIENT: "Gradient"})
+        self.style.selected.connect(lambda m: self._look_changed(motion=m))
+        self.style_w = _labelled("Style", self.style)
+        for w in (self.motion_w, self.speed_w, self.direction_w, self.style_w):
+            mr.addWidget(w)
+        mr.addStretch()
+        left.addLayout(mr)
 
-        self.grad_lbl = label("Colours")
-        g.addWidget(self.grad_lbl, 2, 0)
-        self.grad_row = QWidget()
-        gr = QHBoxLayout(self.grad_row)
-        gr.setContentsMargins(0, 0, 0, 0)
-        gr.setSpacing(8)
-        gr.addWidget(label("From", "muted"))
-        self.grad_from = ColorButton(lambda c: self._color_picked(0, c))
-        gr.addWidget(self.grad_from)
-        gr.addSpacing(12)
-        gr.addWidget(label("To", "muted"))
-        self.grad_to = ColorButton(lambda c: self._color_picked(1, c))
-        gr.addWidget(self.grad_to)
-        gr.addStretch()
-        g.addWidget(self.grad_row, 2, 1)
+        # colours: the motion's palette, then the editor for the picked one
+        self.chips_row = QHBoxLayout()
+        self.chips_row.setSpacing(8)
+        self.chips = []
+        chips_box = QWidget()
+        cbl = QHBoxLayout(chips_box)
+        cbl.setContentsMargins(0, 0, 0, 0)
+        cbl.setSpacing(8)
+        cbl.addLayout(self.chips_row)
+        self.add_color = _small_button("+", "Add a colour")
+        self.add_color.clicked.connect(self._add_color)
+        self.del_color = _small_button("−", "Remove this colour")
+        self.del_color.clicked.connect(self._remove_color)
+        cbl.addSpacing(6)
+        cbl.addWidget(self.add_color)
+        cbl.addWidget(self.del_color)
+        cbl.addStretch()
+        self.colors_w = _labelled("Colours", chips_box)
+        left.addWidget(self.colors_w)
 
-        g.addWidget(label("Brightness"), 3, 0)
+        ed = QHBoxLayout()
+        ed.setSpacing(20)
+        fields = QGridLayout()
+        fields.setHorizontalSpacing(10)
+        fields.setVerticalSpacing(10)
+        self.current = QPushButton()
+        self.current.setFixedSize(56, 56)
+        self.current.setEnabled(False)
+        fields.addWidget(self.current, 0, 0, 2, 1, Qt.AlignBottom)
+        self.r, self.g, self.b = (self._channel(n) for n in "RGB")
+        for i, (name, sb) in enumerate(zip("RGB", (self.r, self.g, self.b))):
+            fields.addWidget(label(name, "muted"), 0, 1 + i, Qt.AlignHCenter | Qt.AlignBottom)
+            fields.addWidget(sb, 1, 1 + i)
+        fields.addWidget(label("Hex", "muted"), 0, 4, Qt.AlignLeft | Qt.AlignBottom)
+        self.hex = QLineEdit()
+        self.hex.setFixedWidth(90)
+        self.hex.setMaxLength(7)
+        self.hex.editingFinished.connect(self._hex_edited)
+        fields.addWidget(self.hex, 1, 4)
+        self.presets_row = QHBoxLayout()
+        self.presets_row.setSpacing(8)
+        self.preset_buttons = []
+        self.add_preset = _small_button("+", "Keep this colour here")
+        self.add_preset.clicked.connect(self._add_preset)
+        pv = QHBoxLayout()
+        pv.setSpacing(8)
+        pv.addLayout(self.presets_row)
+        pv.addWidget(self.add_preset)
+        pv.addStretch()
+        fields.addLayout(pv, 2, 0, 1, 6)
+        fields.setColumnStretch(5, 1)
+        fv = QVBoxLayout()
+        fv.addLayout(fields)
+        fv.addStretch()
+        ed.addLayout(fv, 1)
+        self.wheel = ColorWheel()
+        self.wheel.picked.connect(self._color_picked)
+        ed.addWidget(self.wheel, 0, Qt.AlignTop)
+        self.editor_w = QWidget()
+        self.editor_w.setLayout(ed)
+        left.addWidget(self.editor_w)
+
+        # brightness: the value in a fixed-width label, clear of the slider's end
         br = QHBoxLayout()
+        br.setSpacing(14)
         self.brightness = QSlider(Qt.Horizontal)
         self.brightness.setRange(0, 100)
         self.brightness.setMaximumWidth(320)
         self.brightness.valueChanged.connect(self._brightness_moved)
-        br.addWidget(self.brightness)
+        br.addWidget(self.brightness, 1)
         self.brightness_lbl = QLabel()
-        self.brightness_lbl.setMinimumWidth(44)
+        self.brightness_lbl.setFixedWidth(48)
+        self.brightness_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         br.addWidget(self.brightness_lbl)
         br.addStretch()
-        g.addLayout(br, 3, 1)
+        bw = QWidget()
+        bw.setLayout(br)
+        br.setContentsMargins(0, 0, 0, 0)
+        self.brightness_w = _labelled("Brightness", bw)
+        left.addWidget(self.brightness_w)
+        left.addStretch()
 
-        g.addWidget(label("LEDs on the strip"), 4, 0)
+        # right: the preview, and the strip's LED count at the bottom right
+        side = QFrame()
+        side.setObjectName("card")
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(22, 18, 22, 18)
+        sv.setSpacing(10)
+        sv.addWidget(label("Preview", "muted"))
+        self.preview = StripPreview()
+        sv.addWidget(self.preview)
+        self.preview_note = label("", "hint", wrap=True)
+        sv.addWidget(self.preview_note)
+        sv.addStretch()
+        cr = QHBoxLayout()
+        cr.setSpacing(6)
+        cr.addStretch()
+        cr.addWidget(label("LEDs", "muted"))
+        self.count_down = _small_button("−", "Fewer LEDs")
         self.count = QSpinBox()
         self.count.setRange(1, C.LED_STRIP_MAX)
+        self.count.setButtonSymbols(QSpinBox.NoButtons)   # the theme draws its arrows badly
+        self.count.setAlignment(Qt.AlignCenter)
+        self.count.setFixedWidth(56)
         self.count.setKeyboardTracking(False)
+        self.count.setToolTip("How many LEDs the strip has")
         self.count.valueChanged.connect(self._count_changed)
-        g.addWidget(self.count, 4, 1, Qt.AlignLeft)
-        g.setColumnStretch(1, 1)
-        self.lay.addWidget(box)
+        self.count_up = _small_button("+", "More LEDs")
+        self.count_down.clicked.connect(self.count.stepDown)
+        self.count_up.clicked.connect(self.count.stepUp)
+        cr.addWidget(self.count_down)
+        cr.addWidget(self.count)
+        cr.addWidget(self.count_up)
+        self.count_w = QWidget()
+        self.count_w.setLayout(cr)
+        cr.setContentsMargins(0, 0, 0, 0)
+        sv.addWidget(self.count_w)
+        hb.addWidget(side, 2)
+        self.lay.addWidget(self.body)
 
-        self.effects_hint = label(
-            "No animations or effects: each change briefly reprograms the card's audio path, "
-            "so the strip changes only when you change it here.", "hint", wrap=True)
-        self.lay.addWidget(self.effects_hint)
-        self.lay.addWidget(label(
-            "Lighting for the AE-5's LED strip, through the kernel's ca0132 driver (experimental).",
-            "hint", wrap=True))
+        self.hint = label("", "hint", wrap=True)
+        self.lay.addWidget(self.hint)
         self.lay.addStretch()
         self._show_state()
 
-    # --- settings ---------------------------------------------------------------
-    def _stored(self):
-        st = dict(DEFAULT_STATE)
-        saved = self.ctx.settings["lighting"]
-        if isinstance(saved, dict):
-            if saved.get("mode") in MODE_LABELS:
-                st["mode"] = saved["mode"]
-            cols = saved.get("colors")
-            if (isinstance(cols, list) and len(cols) >= 2
-                    and all(isinstance(c, str) and QColor(c).isValid() for c in cols[:2])):
-                st["colors"] = [QColor(c).name() for c in cols[:2]]
-            b = saved.get("brightness")
-            if isinstance(b, int) and 0 <= b <= 100:
-                st["brightness"] = b
-        st["colors"] = list(st["colors"])
-        return st
+    def _channel(self, name):
+        sb = QSpinBox()
+        sb.setRange(0, 255)
+        sb.setButtonSymbols(QSpinBox.NoButtons)
+        sb.setAlignment(Qt.AlignCenter)
+        sb.setFixedWidth(56)
+        sb.setKeyboardTracking(False)
+        sb.setToolTip(f"{name}, 0-255")
+        sb.valueChanged.connect(self._rgb_edited)
+        return sb
 
-    def _save(self):
-        self.ctx.settings["lighting"] = {"mode": self.state["mode"],
-                                         "colors": list(self.state["colors"]),
-                                         "brightness": self.state["brightness"]}
+    # --- what's shown ---------------------------------------------------------------
+    def zone(self):
+        zones = self.caps["zones"]
+        z = self.state["zone"]
+        if z in zones:
+            return z
+        return next(iter(zones), EXTERNAL)
 
-    # --- reading the card -------------------------------------------------------
-    def _led_count(self):
-        n = self.card.get(C.LED_STRIP_COUNT)
-        return n if isinstance(n, int) and 1 <= n <= C.LED_STRIP_MAX else C.LED_STRIP_MAX
+    def z(self):
+        return self.state["zones"][self.zone()]
 
-    def _load(self):
-        """What the strip shows now: the remembered settings if they're what
-        it shows, else a best guess from its colours. Never writes."""
-        leds = self.card.strip_colors()
-        if leds is None:
-            return
-        self._loaded = True
-        count = self._led_count()
-        st = self.state
-        if render(st["mode"], st["colors"], st["brightness"], count)[:count] == leds[:count]:
-            self._show_state()
-            return
-        mode, first, last = guess(leds, count)
-        st["mode"] = mode
-        if mode != OFF:
-            st["brightness"] = 100      # the colours read are as bright as they show
-            st["colors"][0] = hex_of(first)
-            if last is not None:
-                st["colors"][1] = hex_of(last)
-        self._show_state()
+    def cap(self):
+        return self.caps["zones"].get(self.zone(), {})
+
+    def colors(self):
+        z = self.z()
+        return in_use(z["motion"], z["colors"])
+
+    def profiles(self):
+        """The profiles this zone can show: on ca0132 only static ones."""
+        static = not self.cap().get("motions")
+        ok = (lambda p: p["motion"] in STATIC) if static else (lambda p: p["motion"] != GRADIENT)
+        return ([p["name"] for p in BUILTIN if ok(p)] + [PERSONAL]
+                + [p["name"] for p in self.state["profiles"] if ok(p)])
+
+    def user_profile(self, name):
+        return next((p for p in self.state["profiles"] if p["name"] == name), None)
+
+    def _set(self, w, fn, *args):
+        w.blockSignals(True)
+        fn(*args)
+        w.blockSignals(False)
 
     def _show_state(self):
-        st = self.state
-        self.mode.set_value(st["mode"])
-        self.color1.set_color(st["colors"][0])
-        self.grad_from.set_color(st["colors"][0])
-        self.grad_to.set_color(st["colors"][1])
-        self.brightness.blockSignals(True)
-        self.brightness.setValue(st["brightness"])
-        self.brightness.blockSignals(False)
-        self.brightness_lbl.setText(f"{st['brightness']}%")
-        single, grad = st["mode"] == SINGLE, st["mode"] == GRADIENT
-        for w in (self.single_lbl, self.single_row):
-            w.setVisible(single)
-        for w in (self.grad_lbl, self.grad_row):
-            w.setVisible(grad)
-        self.brightness.setEnabled(st["mode"] != OFF)
+        st, z, cap = self.state, self.z(), self.cap()
+        zone = self.zone()
+        self.sel = max(0, min(self.sel, len(self.colors()) - 1))
+        self.master.setCheckedSilently(st["on"])
+        self.zone_switch.setCheckedSilently(z["on"])
+        self.zone_switch.setVisible(bool(cap.get("switch")))
+        self.zone_pick.setVisible(len(self.caps["zones"]) > 1)
+        self._set(self.zone_pick, self.zone_pick.setCurrentIndex, ZONES.index(zone))
+        names = self.profiles()
+        if names != self._shown_profiles:
+            self._shown_profiles = names
+            self._set(self.profile, self.profile.clear)
+            self._set(self.profile, self.profile.addItems, names)
+        name = z["profile"] if z["profile"] in names else PERSONAL
+        self._set(self.profile, self.profile.setCurrentIndex, names.index(name))
+        self.del_profile.setEnabled(self.user_profile(name) is not None)
+        motions = cap.get("motions") or ()
+        self.motion_w.setVisible(bool(motions))
+        self.speed_w.setVisible(bool(motions))
+        self.direction_w.setVisible(bool(cap.get("direction")) and z["motion"] in MOVING)
+        self.style_w.setVisible(bool(cap.get("gradient")))
+        if z["motion"] in MOTIONS:
+            self._set(self.motion, self.motion.setCurrentIndex, MOTIONS.index(z["motion"]))
+        self._set(self.speed, self.speed.setCurrentIndex, SPEEDS.index(z["speed"]))
+        self._set(self.direction, self.direction.setCurrentIndex, DIRECTIONS.index(z["direction"]))
+        self.style.set_value(z["motion"] if z["motion"] in STATIC else SOLO)
+        has_colors = bool(cap.get("colors"))
+        self.colors_w.setVisible(has_colors)
+        self.editor_w.setVisible(has_colors)
+        self._show_chips()
+        cols = self.colors()
+        self.add_color.setEnabled(len(cols) < MAX_COLORS.get(z["motion"], 7))
+        self.del_color.setEnabled(len(cols) > MIN_COLORS.get(z["motion"], 1))
+        self._show_color(cols[self.sel])
+        self._show_presets()
+        self.brightness_w.setVisible(bool(cap.get("brightness")))
+        self._set(self.brightness, self.brightness.setValue, z["brightness"])
+        self.brightness_lbl.setText(f"{z['brightness']}%")
+        self.count_w.setVisible(bool(cap.get("count")) and zone == EXTERNAL)
+        if not self.count.hasFocus():
+            self._set(self.count, self.count.setValue,
+                      int(st["zones"][EXTERNAL].get("count", DEFAULT_COUNT)))
+        on = st["on"] and z["on"]
+        for w in (self.profile, self.add_profile, self.motion, self.direction, self.style,
+                  self.colors_w, self.editor_w, self.brightness):
+            w.setEnabled(on)
+        self.speed.setEnabled(on and z["motion"] != SOLO)
+        self._show_preview()
+
+    def _show_chips(self):
+        cols = self.colors()
+        key = (tuple(cols), self.sel)
+        if key == self._shown_chips:
+            return
+        self._shown_chips = key
+        for b in self.chips:
+            self.chips_row.removeWidget(b)
+            b.deleteLater()
+        self.chips = []
+        for i, c in enumerate(cols):
+            b = QPushButton()
+            b.setFixedSize(30, 30)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(f"Colour {i + 1}: {c}")
+            b.setStyleSheet(_swatch_style(c, 6, i == self.sel))
+            b.clicked.connect(lambda _=False, i=i: self._chip_picked(i))
+            self.chips_row.addWidget(b)
+            self.chips.append(b)
+
+    def _show_color(self, hex_color):
+        self.current.setStyleSheet(_swatch_style(hex_color, 8))
+        r, g, b = rgb(hex_color)
+        for sb, v in zip((self.r, self.g, self.b), (r, g, b)):
+            self._set(sb, sb.setValue, v)
+        if not self.hex.hasFocus():
+            self.hex.setText(hex_color)
+        self.wheel.set_color(hex_color)
+
+    def _show_presets(self):
+        want = list(PRESETS) + [c for c in self.state["presets"] if c not in PRESETS]
+        if [b.toolTip() for b in self.preset_buttons] == want:
+            return
+        for b in self.preset_buttons:
+            self.presets_row.removeWidget(b)
+            b.deleteLater()
+        self.preset_buttons = []
+        for p in want:
+            b = QPushButton()
+            b.setFixedSize(22, 22)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(p)
+            b.setStyleSheet(_swatch_style(p, 11))
+            b.clicked.connect(lambda _=False, p=p: self._color_picked(p))
+            self.presets_row.addWidget(b)
+            self.preset_buttons.append(b)
+        self.add_preset.setEnabled(len(self.state["presets"]) < MAX_USER_PRESETS)
+
+    def zone_leds(self, zone):
+        """What a zone shows (for the preview): the engine's frame when it
+        runs the zone, else the look's first frame."""
+        st, z = self.state, self.state["zones"][zone]
+        n = (self.backend.count(z, zone) if self.backend
+             else INTERNAL_LEDS if zone == INTERNAL else z.get("count", DEFAULT_COUNT))
+        if not (st["on"] and z["on"]):
+            return [(0, 0, 0)] * n
+        if self.backend and self.backend.kind == "ours" and zone in self.engine.zones:
+            leds = self.engine.frame_of(zone)
+            if self.engine.zones[zone].get("scale") is None:
+                leds = [scaled(c, z["brightness"]) for c in leds]
+            return leds
+        leds = frame(z["motion"], in_use(z["motion"], z["colors"]), n, 0.0, z["speed"],
+                     z["direction"])
+        return [scaled(c, z["brightness"]) for c in leds]
+
+    def _show_preview(self):
+        rows = []
+        for zone in ZONES:
+            if zone in self.caps["zones"]:
+                cap = "Card LEDs" if zone == INTERNAL else "LED strip"
+                rows.append((cap, self.zone_leds(zone)))
+        self.preview.set_rows(rows)
+        z = self.z()
+        if not (self.state["on"] and z["on"]):
+            note = "Off"
+        elif z["motion"] in STATIC:
+            note = "Gradient" if z["motion"] == GRADIENT else "Solo"
+        else:
+            note = f"{z['motion']}, {z['speed'].lower()}"
+            if z["motion"] in MOVING and self.cap().get("direction"):
+                note += f", {z['direction'].lower()}"
+        self.preview_note.setText(f"{ZONE_LABELS[self.zone()]}: {note}")
+
+    def _on_frame(self, zone, _leds):
+        if self.isVisible() and self.backend is not None and self.backend.kind == "ours":
+            self._show_preview()
+
+    # --- reading the card -------------------------------------------------------------
+    def _changed(self, name):
+        if name in (CONTROLS["internal_colors"], CONTROLS["external_colors"], C.LED_STRIP):
+            return              # our own frames
+        super()._changed(name)
 
     def _on_connection(self, *_):
         self._loaded = False        # another card, or the same one back: read it again
+        self.backend = None
         super()._on_connection()
 
     def refresh(self):
         if not self.card.present:
             return
-        ok = self.card.has_strip()
-        self.missing.setText(NO_BYTES if self.card.has(C.LED_STRIP) and not ok else NO_CONTROLS)
+        kind = "ours" if C.on_our_driver() else "ca0132"
+        if self.backend is None or self.backend.kind != kind:
+            self.backend = (OurDriverLighting(self.card, self.engine) if kind == "ours"
+                            else Ca0132Lighting(self.card))
+            self._loaded = False
+        self.caps = self.backend.caps()
+        ok = bool(self.caps["master"] and self.caps["zones"])
+        self.missing.setText(self.caps["missing"])
         self.missing.setVisible(not ok)
-        self.box.setVisible(ok)
-        self.effects_hint.setVisible(ok)
+        self.body.setVisible(ok)
+        self.hint.setText(self.backend.hint)
+        self.hint.setVisible(ok)
+        for w in (self.master, self.zone_switch, self.zone_pick):
+            w.setVisible(ok)
         if not ok:
             return
-        if not self._loaded:
-            self._load()
-        if not self.count.hasFocus():
-            self.count.blockSignals(True)
-            self.count.setValue(self._led_count())
-            self.count.blockSignals(False)
+        self.backend.read(self.state, first=not self._loaded)
+        self._loaded = True
+        self._show_state()
 
-    # --- the user's changes -----------------------------------------------------
-    def _mode_picked(self, mode):
-        self.state["mode"] = mode
+    # --- the user's changes -----------------------------------------------------------
+    def _changed_by_user(self, zones=None):
+        self._pending |= set(zones or (self.zone(),))
+        self._save()
+        self._push()
+
+    def _save(self):
+        save_state(self.ctx.settings, self.state)
+
+    def _write(self):
+        """The change to the card (Throttle: at most every WRITE_MS)."""
+        zones = [z for z in ZONES if z in self._pending and z in self.caps["zones"]]
+        self._pending.clear()
+        if self.backend is not None and zones:
+            self.backend.apply(copy.deepcopy(self.state), zones)
+
+    def _master_toggled(self, on):
+        self.state["on"] = on
+        self._show_state()
+        self._changed_by_user(list(self.caps["zones"]))
+
+    def _zone_toggled(self, on):
+        self.z()["on"] = on
         self._show_state()
         self._changed_by_user()
 
-    def _color_picked(self, i, hex_color):
-        self.state["colors"][i] = hex_color
+    def _zone_picked(self, i):
+        self.state["zone"] = ZONES[i]
+        self.sel = 0
+        self._save()                 # remembered; nothing to write
+        self._show_state()
+
+    def _personal(self):
+        """A change by hand: the zone shows its own look ("Personal")."""
+        z = self.z()
+        z["profile"] = PERSONAL
+        z["personal"] = look(z)
+
+    def _look_changed(self, **kw):
+        z = self.z()
+        z.update(kw)
+        if "motion" in kw:          # a Gradient needs two colours
+            used = in_use(z["motion"], z["colors"])
+            z["colors"] = used + z["colors"][len(used):]
+        self._personal()
         self._show_state()
         self._changed_by_user()
 
-    def _preset(self, hex_color):
-        self._color_picked(0, hex_color)
+    def _profile_picked(self, i):
+        name = self.profile.itemText(i)
+        z = self.z()
+        p = builtin(name) or self.user_profile(name)
+        if name == PERSONAL:
+            z.update(copy.deepcopy(z["personal"]))
+        elif p is not None:
+            z.update(_clean_look(p, look(z)))
+            z["colors"] = list(p["colors"])
+        else:
+            return
+        z["profile"] = name
+        self.sel = 0
+        self._show_state()
+        self._changed_by_user()
+
+    def _ask_name(self, title, default=""):
+        name, ok = QInputDialog.getText(self, title, "Profile name:", text=default)
+        name = (name or "").strip()
+        if not ok or not name:
+            return None
+        if builtin(name) or name == PERSONAL:
+            QMessageBox.warning(self, title, f"“{name}” is a built-in profile. Pick another name.")
+            return None
+        return name
+
+    def _save_profile(self):
+        n = len(self.state["profiles"]) + 1
+        name = self._ask_name("New lighting profile", f"My Lighting {n}")
+        if not name:
+            return
+        z = self.z()
+        p = dict(look(z), name=name)
+        p["colors"] = in_use(z["motion"], z["colors"])
+        self.state["profiles"] = [q for q in self.state["profiles"] if q["name"] != name] + [p]
+        z["profile"] = name
+        self._save()
+        self._show_state()
+
+    def _delete_profile(self):
+        z = self.z()
+        p = self.user_profile(z["profile"])
+        if p is None:
+            return
+        if QMessageBox.question(self, "Delete profile",
+                                f"Delete the lighting profile “{p['name']}”?") != QMessageBox.Yes:
+            return
+        self.state["profiles"] = [q for q in self.state["profiles"] if q is not p]
+        for zz in self.state["zones"].values():
+            if zz["profile"] == p["name"]:
+                zz["profile"] = PERSONAL
+                zz["personal"] = look(zz)
+        self._save()
+        self._show_state()
+
+    def _chip_picked(self, i):
+        self.sel = i
+        self._show_state()
+
+    def _add_color(self):
+        z = self.z()
+        cols = self.colors()
+        if len(cols) >= MAX_COLORS.get(z["motion"], 7):
+            return
+        new = z["colors"][len(cols)] if len(z["colors"]) > len(cols) else cols[-1]
+        z["colors"] = cols + [new] + z["colors"][len(cols) + 1:]
+        self.sel = len(cols)
+        self._personal()
+        self._show_state()
+        self._changed_by_user()
+
+    def _remove_color(self):
+        z = self.z()
+        cols = self.colors()
+        if len(cols) <= MIN_COLORS.get(z["motion"], 1):
+            return
+        del cols[self.sel]
+        z["colors"] = cols          # the colours past the motion's go too
+        self.sel = max(0, self.sel - 1)
+        self._personal()
+        self._show_state()
+        self._changed_by_user()
+
+    def _color_picked(self, hex_color):
+        hex_color = QColor(hex_color).name()
+        z = self.z()
+        cols = in_use(z["motion"], z["colors"])
+        if cols[self.sel] == hex_color and z["colors"][self.sel:self.sel + 1] == [hex_color]:
+            return
+        full = list(z["colors"]) + cols[len(z["colors"]):]
+        full[self.sel] = hex_color
+        z["colors"] = full
+        self._personal()
+        self._show_state()
+        self._changed_by_user()
+
+    def _rgb_edited(self, *_):
+        self._color_picked(hex_of((self.r.value(), self.g.value(), self.b.value())))
+
+    def _hex_edited(self):
+        text = self.hex.text().strip()
+        if not text.startswith("#"):
+            text = "#" + text
+        if QColor.isValidColorName(text) and len(text) == 7:
+            self._color_picked(text)
+        else:
+            self.hex.setText(self.colors()[self.sel])
+
+    def _add_preset(self):
+        c = self.colors()[self.sel]
+        if c in PRESETS or c in self.state["presets"]:
+            return
+        self.state["presets"] = (self.state["presets"] + [c])[-MAX_USER_PRESETS:]
+        self._save()
+        self._show_state()
 
     def _brightness_moved(self, v):
-        self.state["brightness"] = v
+        self.z()["brightness"] = v
         self.brightness_lbl.setText(f"{v}%")
+        self._show_preview()
         self._changed_by_user()
 
     def _count_changed(self, n):
-        self._count_set(n)
-
-    def _changed_by_user(self):
-        self._push(dict(self.state, colors=list(self.state["colors"])))
-
-    def _write_count(self, n):
-        if self.card.set(C.LED_STRIP_COUNT, n):
-            self._changed_by_user()     # the lit LEDs follow the count
-
-    def _write(self, st):
-        """One frame to the strip (Throttle: at most every WRITE_MS)."""
-        self._save()
-        self.card.set_strip_colors(render(st["mode"], st["colors"], st["brightness"],
-                                          self._led_count()))
+        self.state["zones"][EXTERNAL]["count"] = n
+        self._show_preview()
+        self._changed_by_user([EXTERNAL])

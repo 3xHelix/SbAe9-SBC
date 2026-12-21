@@ -3,6 +3,15 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- AE-5 Lighting rebuilt in the style of Creative's panel: on/off, profiles
+  (built-in and your own), colour editor with RGB / hex fields, presets and a
+  wheel, brightness, LED count and a preview. On the kernel's ca0132 driver:
+  static colours on the strip. On SbAe9-Drv: motions (Wave, Cycle, Aurora,
+  Mood, Pulsate) for the card's LEDs and the strip, once a driver has
+  lighting controls (not yet).
+
 ## 0.29.0 (2026-12-20)
 
 - AE-9: Listen for the head unit's rear RCA in (Recording → Other Input),

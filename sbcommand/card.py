@@ -499,6 +499,9 @@ class AE9(QObject):
         self.mixer = None
         self.card_index = -1
         self.longname = ""
+        # controls whose value changes aren't signalled: frames the app sends
+        # many times a second itself (the Lighting motions' colours)
+        self.quiet = set()
         self.answering = True     # False: writes fail with ENODEV (driver 0.12.8: codecs
                                   # stopped answering, or the card dropped off the bus)
         self._reload_seen = False  # while not answering: the driver went away since
@@ -724,7 +727,7 @@ class AE9(QObject):
             if mask & (alsa.EVENT_MASK_INFO | alsa.EVENT_MASK_ADD):
                 # a new control can show a row (Line-In, NR level): pages re-check
                 self.info_changed.emit(self._ours(c.name))
-            if mask & alsa.EVENT_MASK_VALUE:
+            if mask & alsa.EVENT_MASK_VALUE and c.name not in self.quiet:
                 if c.name == CARD_ANSWERING and not self._card_answering():
                     self._stopped_answering()
                     return
@@ -873,6 +876,48 @@ class AE9(QObject):
         except OSError as e:
             self._write_failed(e)
             return False
+
+    # Our driver's LED colour controls (the Lighting page's, names in
+    # lighting.CONTROLS): bytes, R,G,B per LED, as the strip's above
+    def has_bytes(self, name):
+        """A bytes control, and a kit that reads and writes them."""
+        return (self.has(name) and hasattr(self.mixer, "get_bytes")
+                and hasattr(self.mixer, "set_bytes"))
+
+    def led_colors(self, name):
+        """A bytes control's LEDs as (r, g, b); None without it."""
+        if not self.has_bytes(name):
+            return None
+        try:
+            data = bytes(self.mixer.get_bytes(self._name(name)))
+        except OSError as e:
+            self._read_failed(e)
+            return None
+        data = data[:len(data) // 3 * 3]
+        return [tuple(data[i:i + 3]) for i in range(0, len(data), 3)]
+
+    def set_led_colors(self, name, colors):
+        """Send (r, g, b) per LED to a bytes control: the rest of it dark."""
+        if not self.has_bytes(name):
+            return False
+        size = self.mixer.controls[self._name(name)].count
+        data = bytearray(size)
+        for i, rgb in enumerate(list(colors)[:size // 3]):
+            data[i * 3:i * 3 + 3] = bytes(max(0, min(255, int(v))) for v in rgb)
+        try:
+            self.mixer.set_bytes(self._name(name), bytes(data))
+            self._set_answering(True)
+            return True
+        except OSError as e:
+            self._write_failed(e)
+            return False
+
+    def int_range(self, name):
+        """An integer control's (min, max); None without it."""
+        if not self.has(name):
+            return None
+        c = self.mixer.controls[self._name(name)]
+        return (c.min, c.max)
 
     def passthrough(self):
         """Optical out sends non-audio (AC-3 / DTS): None without the control."""

@@ -50,6 +50,8 @@ class Context(QObject):
         # the head unit's rear RCA in, to the default output (Recording → Other Input)
         self.rca_monitor = pipewire.MicMonitor(self, "sbae9-rca-monitor", "rear RCA listen", "Music")
         self.meter = pipewire.LevelMeter(self)
+        # the AE-5's lighting motions on our driver: the app sends every frame
+        self.lighting = lighting.LightingEngine(self.card, self.settings, self)
         # Keep PipeWire's rate inside what the card takes right now: Direct
         # Mode, the 5.1 profile and the driver's pcm_rates all change that.
         # stream changes go one at a time, each with a settle period
@@ -370,9 +372,13 @@ NAV_BOTTOM = [("Settings", "settings", pages.SettingsPage)]
 OUR_DRIVER_PAGES = {"Scout Mode"}
 
 
-def page_offered(entry):
+def page_offered(entry, card=None):
+    """The page is offered on the managed card. `card` (the app's AE9):
+    for pages that also need one of its controls (Lighting on our driver)."""
     if entry[0] in OUR_DRIVER_PAGES and not C.on_our_driver():
         return False
+    if len(entry) >= 4 and entry[3] == "lighting":
+        return lighting.offered(card)
     return len(entry) < 4 or bool(C.feature(entry[3], True))
 
 def nav_qss():
@@ -988,14 +994,14 @@ class MainWindow(QMainWindow):
         for w in self.nav_seps + [self.side_caption]:
             w.setVisible(present)
         for b, entry in zip(self.buttons[:self.n_card_pages], self.nav_entries):
-            b.setVisible(present and page_offered(entry))
+            b.setVisible(present and page_offered(entry, self.card))
         self.devices_btn.setVisible(not present)
         self.bottom_bar.setVisible(present)
         self.no_card_bar.setVisible(not present)
         if present:
             start = self.ctx.settings["page"]
             ok = isinstance(start, int) and 0 <= start < self.stack.count()
-            if ok and start < self.n_card_pages and not page_offered(self.nav_entries[start]):
+            if ok and start < self.n_card_pages and not page_offered(self.nav_entries[start], self.card):
                 ok = False             # a page this card doesn't have (Encoder on an AE-5)
             self.go(start if ok else 0)
         else:
@@ -1131,4 +1137,5 @@ class MainWindow(QMainWindow):
         self.ctx.monitor.stop()
         self.ctx.rca_monitor.stop()
         self.ctx.meter.stop()
+        self.ctx.lighting.stop()
         super().closeEvent(e)
