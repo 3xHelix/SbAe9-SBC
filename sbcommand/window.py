@@ -1118,7 +1118,12 @@ class MainWindow(QMainWindow):
         raw = self.card.get(C.MASTER, 0)
         top = self.card.master_max()
         self.vol.set_state(C.master_raw_to_pct(raw, top), not self.card.get(C.MASTER_SW, True))
-        self.vol.setToolTip(C.volume_tip(C.master_raw_to_db(raw, top) if C.on_our_driver() else None))
+        if C.on_our_driver():
+            db = C.master_raw_to_db(raw, top)          # as before, 0 included
+        else:
+            db = C.master_db(raw, top)                 # ca0132: the card's own scale
+            db = None if db == float("-inf") else db
+        self.vol.setToolTip(C.volume_tip(db))
         self.mic.set_state(self.card.get(C.MIC, 0) / 99, self.mic.btn.isChecked())
 
     def closeEvent(self, e):

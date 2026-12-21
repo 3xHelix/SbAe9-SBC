@@ -17,18 +17,7 @@ STRIP, COUNT = C.LED_STRIP, C.LED_STRIP_COUNT
 
 
 class StripMixer(FakeCa0132Mixer):
-    """The fake ca0132 card, with the kit's coming bytes calls."""
-
-    def get_bytes(self, key):
-        self._live()
-        return bytes(self._value(self._control(key)))
-
-    def set_bytes(self, key, data):
-        c = self._control(key)
-        self._writable(c)
-        data = bytes(data)
-        self.writes.append((c.name, data))
-        self._store(c.name, list(data))
+    """The fake ca0132 card; get_bytes / set_bytes are the kit's (0.8.0)."""
 
 
 def lighting_entry():

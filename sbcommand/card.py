@@ -383,19 +383,59 @@ def mic_raw_to_db(raw):
     return raw - 90  # 99 -> +9 dB
 
 
+def _ca0132_db(name, theirs_raw):
+    """dB of a ca0132 control's raw value, from the control's own dB scale
+    (its TLV, read by the kit, 0.8.0): (dB, muted) or None when the card
+    gives none. `name` is ours; the control is ca0132's (CA0132_NAMES)."""
+    if _LIVE is None or on_our_driver() or not hasattr(_LIVE, "db_scale"):
+        return None
+    theirs = CA0132_NAMES.get(name, name)
+    try:
+        scale = _LIVE.db_scale(theirs)
+        c = _LIVE.controls.get(theirs)
+    except (OSError, KeyError, TypeError):
+        return None
+    if not scale or c is None:
+        return None
+    muted = bool(scale.mute) and theirs_raw <= c.min
+    return scale.min_db + (theirs_raw - c.min) * scale.step_db, muted
+
+
+def _ca0132_top(name):
+    c = _LIVE.controls.get(CA0132_NAMES.get(name, name)) if _LIVE is not None else None
+    return c.max if c is not None and c.max > 0 else 99
+
+
+def master_db(raw, top):
+    """Master's dB at `raw` (None: not known): our curve, or a ca0132
+    card's own scale. -inf at 0 on ours."""
+    if on_our_driver():
+        return master_raw_to_db(raw, top) if raw else float("-inf")
+    got = _ca0132_db(MASTER, raw)
+    if got is None:
+        return None
+    return float("-inf") if got[1] else got[0]
+
+
 def master_text(raw, top):
-    """Master's level for a label: dB (ours), a percentage (ca0132)."""
-    if not on_our_driver():
+    """Master's level for a label: dB, or a percentage on a ca0132 card
+    whose control gives no dB scale."""
+    db = master_db(raw, top)
+    if db is None:
         return f"{round(100 * raw / top)}%" if top > 0 else "?"
-    return f"{master_raw_to_db(raw, top):.1f} dB" if raw else "−∞ dB"
+    return "−∞ dB" if db == float("-inf") else f"{db:.1f} dB"
 
 
 def mic_text(raw):
-    """The mic level (our 0..99) for a label: dB (ours), a percentage (ca0132)."""
+    """The mic level (our 0..99) for a label: dB, or a percentage on a
+    ca0132 card whose control gives no dB scale."""
     if raw == 0:
         return "muted"
     if not on_our_driver():
-        return f"{round(100 * raw / 99)}%"
+        got = _ca0132_db(MIC, int(round(raw * _ca0132_top(MIC) / 99)))
+        if got is None:
+            return f"{round(100 * raw / 99)}%"
+        return "muted" if got[1] else f"{got[0]:+.0f} dB"
     return f"{mic_raw_to_db(raw):+d} dB"
 
 

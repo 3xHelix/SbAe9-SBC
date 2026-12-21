@@ -5,6 +5,10 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- ca0132 cards: volume and mic levels read in dB, from the card's own dB
+  scale (a percentage where a card gives none).
+- The update check, its download checks and the signature check are the
+  shared kit's now (kit 0.8.0), unchanged in what they do.
 - Sound BlasterX AE-5 on the kernel's ca0132 driver: a Lighting page for
   its RGB LED strip (experimental): off, one colour or a gradient, brightness
   and the number of LEDs. It needs a kernel with the strip's controls.

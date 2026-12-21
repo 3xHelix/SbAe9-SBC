@@ -5,6 +5,7 @@ our driver's reload and its old-version fixes. Levels read as percentages
 (ca0132's dB steps come from the card). Against the kit's fake ca0132 cards;
 the AE-9's own pages are covered by the rest of the suite."""
 import unittest
+from unittest import mock
 
 import support as S
 from sbae9kit import testing as kt
@@ -87,8 +88,10 @@ class RecordingTest(Ca0132Case):
     def test_other_inputs_wording(self):
         self.assertIn("kernel's ca0132 driver", self.pg.other_none.text())
 
-    def test_mic_level_in_percent(self):
-        self.assertEqual(C.mic_text(99), "100%")
+    def test_mic_level_in_db(self):
+        """Capture: -90 dB in 1 dB steps, 99 = +9 dB (the AE-5 Plus's dump)."""
+        self.assertEqual(C.mic_text(99), "+9 dB")
+        self.assertEqual(C.mic_text(90), "+0 dB")
         self.assertEqual(C.mic_text(0), "muted")
 
 
@@ -180,9 +183,22 @@ class DriverFixesTest(Ca0132Case):
     def test_master_linear_in_percent(self):
         top = self.card.master_max()
         self.assertEqual(top, 99)                    # the real HD-audio amp: 0..99
-        self.assertEqual(C.master_text(33, top), "33%")
         self.assertAlmostEqual(C.master_raw_to_pct(33, top), 1 / 3)
         self.assertEqual(C.master_pct_to_raw(2 / 3, top), 66)
+
+    def test_master_db_from_the_card(self):
+        """Its dB scale (the AE-5 Plus's dump: -99 dB in 1 dB steps)."""
+        top = self.card.master_max()
+        self.assertEqual(C.master_text(33, top), "-66.0 dB")
+        self.assertEqual(C.master_text(99, top), "0.0 dB")
+        self.assertEqual(C.master_db(0, top), -99.0)
+
+    def test_percent_without_a_db_scale(self):
+        with mock.patch.object(type(self.mixer), "db_scale", lambda self, key: None):
+            top = self.card.master_max()
+            self.assertEqual(C.master_text(33, top), "33%")
+            self.assertEqual(C.mic_text(99), "100%")
+            self.assertIsNone(C.master_db(33, top))
 
 
 class AE9NoCa0132ControlsTest(S.AppTestCase):
