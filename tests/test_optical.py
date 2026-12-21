@@ -154,6 +154,34 @@ class SeparateOpticalOutTest(S.AppTestCase):
         pg = self.digital()
         self.assertIn("goes quiet", pg.optical_note.text())
 
+    def mirror_on(self, bits):
+        S.PW.add_optical_out()
+        self.mixer.add_bool(C.OPTICAL_MIRROR, True)
+        if not self.mixer.has(C.BIT_DEPTH):
+            self.mixer.add_enum(C.BIT_DEPTH, ["24-bit", "32-bit"])
+        self.mixer.external(C.BIT_DEPTH, bits)
+        return self.digital()
+
+    def test_mirror_silent_at_32_bit(self):
+        """The driver mirrors only a 24-bit main stream (SBAE9, 0.15.0-rc1)."""
+        pg = self.mirror_on("32-bit")
+        self.assertEqual(pg.plays.currentData(), "mirror")
+        self.assertIn("stays silent: the mirror needs 24-bit", pg.plays_note.text())
+
+    def test_mirror_at_24_bit_no_hint(self):
+        pg = self.mirror_on("24-bit")
+        self.assertNotIn("stays silent", pg.plays_note.text())
+
+    def test_mirror_silent_for_5_1(self):
+        S.PW.stream = (48000, 6)
+        pg = self.mirror_on("24-bit")
+        self.assertIn("plays 6 channels, and only stereo is mirrored", pg.plays_note.text())
+
+    def test_mirror_silent_at_176_4(self):
+        S.PW.stream = (176400, 2)
+        pg = self.mirror_on("24-bit")
+        self.assertIn("176.4 kHz isn't mirrored", pg.plays_note.text())
+
     def test_no_mirror_switch_on_0_12_0(self):
         S.PW.add_optical_out()
         pg = self.digital()

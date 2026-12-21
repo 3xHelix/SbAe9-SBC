@@ -3,6 +3,12 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- AE-9: with the optical mirror on, Playback → Digital says when optical
+  stays silent: the driver mirrors only a 24-bit, stereo main stream, and
+  not 176.4 kHz.
+
 ## 0.28.0 (2026-12-20)
 
 - Cards on the kernel's ca0132 driver (Sound Blaster Z, ZxR, Recon3D,

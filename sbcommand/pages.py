@@ -1473,6 +1473,9 @@ class PlaybackPage(Page):
         elif cur == "mirror":
             note = C.for_card("While nothing plays to AE-9 Optical Out, optical copies the main output "
                               "as sent: before SBX and EQ, bit for bit.")
+            why = self._mirror_silent()
+            if why:
+                note += f" Right now it stays silent: {why}."
         elif cur == encoder.FX:
             playing = encoder.active() and pipewire.optical_out_stream() is not None
             note = ("Optical plays the card's mix with SBX and EQ (What U Hear), "
@@ -1512,6 +1515,28 @@ class PlaybackPage(Page):
         if self.card.has(C.OPTICAL_MIRROR):
             return bool(self.card.get(C.OPTICAL_MIRROR))
         return C.is_ae9()
+
+    def _mirror_silent(self):
+        """Why the AE-9's mirror sends silence now, or "": the driver mirrors
+        only a 24-bit, 2-channel main stream, not 176.4 kHz (its converter
+        garbles 32-bit samples; from SBAE9's card test, driver 0.15.0-rc1)."""
+        if not (C.is_ae9() and C.on_our_driver() and self.card.has(C.OPTICAL_MIRROR)
+                and self.card.get(C.OPTICAL_MIRROR)):
+            return ""
+        if self.card.has(C.BIT_DEPTH):
+            items = self.card.items(C.BIT_DEPTH)
+            k = int(self.card.get(C.BIT_DEPTH, 0) or 0)
+            bits = items[k] if 0 <= k < len(items) else ""
+        else:
+            bits = C.fixed_bits()
+        if bits.startswith("32"):
+            return "the mirror needs 24-bit, and the bit depth is 32-bit"
+        live = pipewire.card_stream(C.card_id())
+        if live and live[1] != 2:
+            return f"the main output plays {live[1]} channels, and only stereo is mirrored"
+        if live and live[0] == 176400:
+            return "176.4 kHz isn't mirrored"
+        return ""
 
     def _mirror_off(self):
         """Why optical doesn't copy the main output, for "(...)" in a sentence."""
