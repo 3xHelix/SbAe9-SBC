@@ -731,7 +731,7 @@ class PlaybackPage(Page):
         self.line_virt.toggled.connect(self._line_virt)
         vr.addWidget(self.line_virt, 1, 0)
         self.line_virt_parts = (self.line_virt, label("Apply headphone virtualization to Line Out", "muted"),
-                                info_button(LINE_VIRT_TIP))
+                                info_button(line_virt_tip))
         vr.addWidget(self.line_virt_parts[1], 1, 1)
         vr.addWidget(self.line_virt_parts[2], 1, 2)
         vr.setColumnStretch(3, 1)
@@ -1307,7 +1307,9 @@ class PlaybackPage(Page):
                 self, "Headphone virtualization on Line Out",
                 "The headphone mix will play from the card's line out (your speakers), at the "
                 "headphone volume, and the headphone jack goes silent.\n\n"
-                "Turn the head unit's volume knob down first.\n\nSwitch it on now?") != QMessageBox.Yes:
+                + ("Turn the head unit's volume knob down first." if C.has_head_unit()
+                   else "Turn the volume down first.")
+                + "\n\nSwitch it on now?") != QMessageBox.Yes:
             self.line_virt.setCheckedSilently(False)
             return
         self.card.set(C.LINE_VIRT, on)
@@ -2148,6 +2150,19 @@ LINE_VIRT_TIP = (
     "amp, say.\n\n"
     "It plays at the headphone volume: turn the knob down first. Any headphones plugged "
     "into the headphone jack are muted meanwhile. It switches within about a second.")
+LINE_VIRT_TIP_NO_HU = (
+    "Headphone virtualization on the line out: with Headphones and Direct Mode off, the "
+    "virtualized headphone mix plays from the card's line out (the speaker jack) instead "
+    "of the headphone jack. For headphones on an external amp, say.\n\n"
+    "It plays at the headphone volume: turn the volume down first. The headphone jack is "
+    "muted meanwhile. Direct Mode greys it out.")
+
+
+def line_virt_tip():
+    """The AE-9's text (head unit knob, RCA), or the AE-7 / AE-5's (driver 0.15)."""
+    return LINE_VIRT_TIP if C.has_head_unit() else LINE_VIRT_TIP_NO_HU
+
+
 DAC_FILTER_TIP = (
     "The ES9038Q2M's digital interpolation filter. It runs in the DAC, so it "
     "applies in Direct Mode too; it is not an SBX effect. The names are the "

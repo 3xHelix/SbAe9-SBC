@@ -100,6 +100,24 @@ class PlaybackTest(AE5Case):
                          (44100, 48000, 88200, 96000, 192000, 384000))
 
 
+class LineOutVirtTest(AE5Case):
+    """Driver 0.15: Line Out Virtualization on the AE-5's line out; no head unit."""
+
+    def test_wording(self):
+        tip = pages.line_virt_tip()
+        self.assertNotIn("knob", tip)
+        self.assertNotIn("RCA", tip)
+        self.assertIn("headphone jack is muted", tip)
+
+    def test_greyed_in_direct_mode(self):
+        pg = self.page(pages.PlaybackPage)
+        self.assertTrue(pg.line_virt.isEnabled())
+        self.mixer.external(C.DIRECT, True)
+        S.process()
+        pg.refresh()
+        self.assertFalse(pg.line_virt.isEnabled())
+
+
 class RecordingTest(AE5Case):
     def test_no_input_select(self):
         pg = self.page(pages.RecordingPage)
@@ -200,6 +218,9 @@ class AE7NoOpticalInTest(S.AppTestCase):
 
 
 class AE9UnchangedTest(S.AppTestCase):
+    def test_line_virt_tip(self):
+        self.assertIs(pages.line_virt_tip(), pages.LINE_VIRT_TIP)
+
     def test_no_ae5_note(self):
         pg = self.page(pages.SettingsPage)
         pg.refresh()

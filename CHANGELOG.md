@@ -5,6 +5,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-7 / AE-5: Line Out Virtualization's explanation and its confirmation
+  no longer mention the head unit's knob or RCA jacks.
 - AE-9: Listen for the head unit's rear RCA in (Recording → Other Input),
   as the mic has: it plays the input live on the current output, with a
   short delay.
