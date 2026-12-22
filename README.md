@@ -11,9 +11,11 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1).
-It also runs the **Sound Blaster AE-7** with the driver's experimental AE-7
-support (see [below](#sound-blaster-ae-7-experimental)), and, as an
+[SbAe9-Drv v0.15.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.0).
+It also runs the **Sound Blaster AE-7** and the **Sound BlasterX AE-5 / AE-5
+Plus** with the driver's experimental support for them (see
+[AE-7](#sound-blaster-ae-7-experimental) and
+[AE-5](#sound-blasterx-ae-5--ae-5-plus-experimental)), and, as an
 experimental option, cards on the kernel's own ca0132 driver (see
 [below](#cards-on-the-kernels-ca0132-driver-experimental)).
 
@@ -71,7 +73,9 @@ doesn't have:
 - **Not there:** the head unit, optical in, the optical mirror (driver
   0.14.0; there from 0.14.1), the encoder (so no Encoder page), native DSD (there, experimental, from driver
   0.14.2: Settings → Device), 176.4 kHz, a 24-bit
-  playback choice (the AE-7 plays 32-bit), the mic monitor.
+  playback choice (the AE-7 plays 32-bit). From driver 0.15.0 the card's
+  mic monitor and Line Out Virtualization are there too (not tested on an
+  AE-7 yet).
 - **Not tested yet:** in 5.1, the Rear jack and the center channel (the
   front pair has been heard, and the subwoofer channel on the C/Sub jack
   felt); Speaker Setup; optical out and its mirror beyond 44.1 and 48 kHz
@@ -86,6 +90,37 @@ card.
 With an AE-9 and an AE-7 in the same machine, the card name at the top left
 picks the card to manage. Sample rate, quantum and encoder picks are kept
 per card.
+
+---
+
+## Sound BlasterX AE-5 / AE-5 Plus (experimental)
+
+Driver 0.15.0 can run the AE-5 and the AE-5 Plus as an experimental,
+opt-in card. Turn it on with the driver's tool, then reboot:
+
+```sh
+sudo ae9-ae5-enable
+ae9-ae5-enable --status    # which driver runs the card (no root needed)
+```
+
+Until it's on, the app finds the AE-5 and says so, with the command. Once
+it's on, the app manages it like the AE-7: SBX, the EQ, Scout Mode, Direct
+Mode (stereo, 44.1 to 384 kHz, without 176.4 and 352.8), DSP mode (stereo
+and 5.1, 44.1 to 96 kHz), Headphone Gain, the DAC filter (three filters),
+Speaker Setup, optical out and its mirror, the mic, What U Hear,
+CrystalVoice, the card's mic monitor and the Encoder page. It has no head
+unit, optical in, native DSD or line-in.
+
+The **Lighting** page is ready, styled after Creative's: on/off, the
+built-in profiles and your own, every motion (Solo, Cycle, Wave, Pulsate,
+Mood, Aurora) with its speed and direction, brightness, and the LED strip's
+count. It shows once a driver release has the card's LED controls; 0.15.0
+doesn't yet.
+
+The app's AE-5 support is built from snapshots of an AE-5 Plus on the driver
+and hasn't been run on a real card yet; the original AE-5 is untested.
+Its controls follow the driver's experimental support and may change in
+later driver releases.
 
 ---
 
@@ -300,6 +335,8 @@ For everything, use the latest
 | Custom headphone profiles on a PC with only an AE-7 | [0.13.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.13.1) |
 | The EQ with SBX off; on the AE-7, Speaker Setup, optical out, DSP mode at 44.1-96 kHz, Microphone / Line-In | [0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0) |
 | On the AE-7, the optical mirror (the card's mix), Line-In's own level, the Noise Reduction strength | [0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1) |
+| On the AE-7, native DSD64 (experimental) | [0.14.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.2) |
+| The Sound BlasterX AE-5 / AE-5 Plus (experimental); on the AE-7, the mic monitor and Line Out Virtualization | [0.15.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.0) |
 
 </details>
 

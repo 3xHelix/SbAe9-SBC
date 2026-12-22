@@ -3,8 +3,19 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.31.0 (2026-12-22)
 
+- The Sound BlasterX AE-5 and AE-5 Plus on SbAe9-Drv 0.15.0
+  (experimental, opt-in with `sudo ae9-ae5-enable`): managed like the AE-7,
+  with Headphone Gain, the DAC filter, Speaker Setup, optical out and its
+  mirror, the mic monitor and the Encoder page. Built from snapshots of an
+  AE-5 Plus on the driver; not yet run on a real card, and the original AE-5
+  is untested. The Lighting page shows once a driver release
+  has the card's LED controls.
+- AE-7 on driver 0.15.0: the card's mic monitor (Recording → Listen) and Line
+  Out Virtualization show up when the driver has them (not tested on an
+  AE-7 yet).
+- Tests use kit 0.8.2: the fake AE-9 card now matches driver 0.14.2.
 - AE-5 Lighting on SbAe9-Drv: every motion now behaves and is timed as on
   Creative's panel (Solo and Mood static, Cycle's rainbow chase as the
   default, Wave with Left / Right / Bounce, Pulsate, Aurora), at its real
