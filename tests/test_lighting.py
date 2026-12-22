@@ -815,6 +815,23 @@ class OursNoWriteTest(OursCase):
         self.assertEqual(pg.state["zones"]["external"]["motion"], lighting.CYCLE)  # no reset
 
 
+class OursCountBelowRangeTest(OursCase):
+    """A strip count below 10 on the card (another tool's): set to 10, the
+    count the page and its frames use."""
+
+    def setup_card(self):
+        super().setup_card()
+        for spec in S.MIXER_SPEC[0]:
+            if spec["name"] == L["external_count"]:
+                spec["value"] = 5
+
+    def test_card_set_to_the_lowest(self):
+        pg = self.zone(self.page(lighting.LightingPage), lighting.EXTERNAL)
+        S.process()
+        self.assertEqual(self.mixer.get(L["external_count"]), lighting.COUNT_RANGE[0])
+        self.assertEqual(pg.count.value(), lighting.COUNT_RANGE[0])
+
+
 class OursQuickChangesTest(OursCase):
     """Two changes inside one write interval: the card's echo of the first
     write must not undo the second (the read-back waits for the burst)."""

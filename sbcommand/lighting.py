@@ -816,7 +816,9 @@ class OurDriverLighting:
         return {"master": master, "zones": zones if master else {}, "missing": NO_DRIVER_CONTROLS}
 
     def read(self, st, first=False):
-        """The switches and count from the card. Never writes."""
+        """The switches and count from the card. Writes only a strip count
+        below the page's range (another tool's 1-9): set to its lowest, so
+        the card lights as many LEDs as the frames are made for."""
         st["on"] = bool(self.card.get(CONTROLS["master"], st["on"]))
         for zone in ZONES:
             z = st["zones"][zone]
@@ -826,6 +828,8 @@ class OurDriverLighting:
                 n = self.card.get(ctl(zone, "count"))
                 if isinstance(n, int) and n >= 1:
                     z["count"] = max(COUNT_RANGE[0], min(n, COUNT_RANGE[1]))
+                    if n < COUNT_RANGE[0]:
+                        self.card.set(ctl(zone, "count"), z["count"])
 
     def count(self, z, zone):
         return INTERNAL_LEDS if zone == INTERNAL else z.get("count", DEFAULT_COUNT)

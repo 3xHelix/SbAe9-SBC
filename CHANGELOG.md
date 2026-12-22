@@ -7,6 +7,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 - AE-5 Lighting: two quick changes (say, the LED count's + pressed twice,
   or a zone switch then the master) no longer lose the second one.
+- AE-5 Lighting on SbAe9-Drv: a strip LED count below 10 on the card (set by
+  another tool) is set to 10, the lowest the page offers, so the motions
+  light the whole strip.
 
 ## 0.31.0 (2026-12-22)
 
