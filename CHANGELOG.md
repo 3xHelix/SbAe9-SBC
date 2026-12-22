@@ -3,6 +3,11 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- AE-5 Lighting: two quick changes (say, the LED count's + pressed twice,
+  or a zone switch then the master) no longer lose the second one.
+
 ## 0.31.0 (2026-12-22)
 
 - The Sound BlasterX AE-5 and AE-5 Plus on SbAe9-Drv 0.15.0

@@ -815,6 +815,35 @@ class OursNoWriteTest(OursCase):
         self.assertEqual(pg.state["zones"]["external"]["motion"], lighting.CYCLE)  # no reset
 
 
+class OursQuickChangesTest(OursCase):
+    """Two changes inside one write interval: the card's echo of the first
+    write must not undo the second (the read-back waits for the burst)."""
+
+    def test_two_quick_count_clicks(self):
+        pg = self.zone(self.open(), lighting.EXTERNAL)
+        pg.count_up.click()                     # 10 -> 11: written at once
+        pg.count_up.click()                     # 11 -> 12: due after WRITE_MS
+        S.process(lighting.WRITE_MS + 200)
+        self.assertEqual(self.mixer.get(L["external_count"]), 12)
+        self.assertEqual(pg.count.value(), 12)
+
+    def test_zone_switch_then_master(self):
+        pg = self.zone(self.open(), lighting.EXTERNAL)
+        pg.zone_switch.setChecked(False)        # written at once
+        pg.master.setChecked(False)             # due after WRITE_MS
+        S.process(lighting.WRITE_MS + 200)
+        self.assertFalse(self.mixer.get(L["master"]))
+        self.assertFalse(pg.master.isChecked())
+
+    def test_card_change_after_the_burst_is_read(self):
+        pg = self.zone(self.open(), lighting.EXTERNAL)
+        pg.count_up.click()
+        S.process(lighting.WRITE_MS + 200)
+        self.mixer.external(L["external_count"], 30)
+        S.process()
+        self.assertEqual(pg.count.value(), 30)
+
+
 class OursEngineTest(OursCase):
     def run_motion(self, motion, zone=lighting.EXTERNAL):
         pg = self.zone(self.open(), zone)

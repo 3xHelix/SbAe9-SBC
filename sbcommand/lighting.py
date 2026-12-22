@@ -1084,6 +1084,9 @@ class LightingPage(Page):
         self._pending = set()
         self._push = Throttle(self._write, WRITE_MS)
         self._push.timer.setParent(self)        # goes with the page
+        # after the last write of a burst (connected after the Throttle's own
+        # write): read the card again, now that it holds every change
+        self._push.timer.timeout.connect(self.refresh)
         self._shown_chips = None
         self._shown_profiles = None
         self.engine.frame_shown.connect(self._on_frame)
@@ -1507,6 +1510,11 @@ class LightingPage(Page):
         for w in (self.master, self.zone_switch, self.zone_pick):
             w.setVisible(ok)
         if not ok:
+            return
+        if self._loaded and self._push.timer.isActive():
+            # a write is still due: the card's echo of the one before it would
+            # undo the user's newer change. Read again once the burst is out.
+            self._show_state()
             return
         self.backend.read(self.state, first=not self._loaded)
         self._loaded = True
