@@ -12,6 +12,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   profiles carry their real colours, speeds and directions. Brightness and
   a profile colour's own dimming are put in the colours (no driver
   brightness control); a new strip LED count resets the strip's look.
+- AE-5 Lighting: on the original AE-5 (not the Plus), the card's five LEDs
+  run the other way round, as Creative's panel does there (not for Aurora,
+  and never the strip).
 
 ## 0.30.0 (2026-12-20)
 

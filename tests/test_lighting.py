@@ -1410,3 +1410,47 @@ class ProfileTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MirrorCase(OursCase):
+    def show(self, zone, motion, n):
+        self.open()
+        self.ctx.lighting.show(zone, {"motion": motion, "speed": None, "direction": lighting.LEFT,
+                                      "colors": [], "n": n, "scale": 100})
+
+
+class OriginalAE5MirrorTest(MirrorCase):
+    """The original AE-5 (0x0051): the card's five LEDs are sent reversed,
+    for every motion but Aurora; the strip never is."""
+    plus = False
+
+    def sent_and_shown(self, zone, motion, n):
+        self.show(zone, motion, n)
+        self.clock.advance(0.3)
+        self.ctx.lighting.tick()
+        return self.last_leds(zone, n), self.ctx.lighting.frame_of(zone)
+
+    def test_card_leds_reversed(self):
+        self.assertTrue(lighting.mirrored_card())
+        for motion in (lighting.CYCLE, lighting.WAVE, lighting.PULSATE, lighting.MOOD):
+            with self.subTest(motion):
+                sent, shown = self.sent_and_shown(lighting.INTERNAL, motion, 5)
+                self.assertEqual(sent, list(reversed(shown)))
+
+    def test_aurora_not_reversed(self):
+        sent, shown = self.sent_and_shown(lighting.INTERNAL, lighting.AURORA, 5)
+        self.assertEqual(sent, shown)
+
+    def test_strip_not_reversed(self):
+        sent, shown = self.sent_and_shown(lighting.EXTERNAL, lighting.CYCLE, 10)
+        self.assertEqual(sent, shown)
+
+
+class PlusNotMirroredTest(MirrorCase):
+    def test_card_leds_as_shown(self):
+        self.assertFalse(lighting.mirrored_card())
+        self.show(lighting.INTERNAL, lighting.CYCLE, 5)
+        self.clock.advance(0.3)
+        self.ctx.lighting.tick()
+        self.assertEqual(self.last_leds(lighting.INTERNAL, 5),
+                         self.ctx.lighting.frame_of(lighting.INTERNAL))

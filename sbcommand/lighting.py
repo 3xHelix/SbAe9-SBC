@@ -489,6 +489,18 @@ def switch_motion(z, motion, zone):
     z["speed"] = kept.get("speed")
 
 
+# The original AE-5 (not the Plus) has its five card LEDs the other way
+# round: every motion's card frame is sent reversed there, except Aurora's.
+# The strip and the AE-5 Plus are never reversed.
+AE5_ORIGINAL = 0x0051
+
+
+def mirrored_card():
+    """The managed card is the original AE-5 (PCI subsystem 0x0051)."""
+    b = C.board()
+    return b is not None and b.key == "ae5" and b.subsystem == AE5_ORIGINAL
+
+
 def apply_look(z, lk, zone):
     """A profile's look on a zone: its motion, colours, speed and direction."""
     switch_motion(z, lk["motion"], zone)
@@ -738,7 +750,10 @@ class LightingEngine(QObject):
         if not force and self.sent.get(zone) == leds:
             return
         self.sent[zone] = leds
-        self.card.set_led_colors(ctl(zone, "colors"), leds)
+        out = leds
+        if zone == INTERNAL and self.zones[zone]["motion"] != AURORA and mirrored_card():
+            out = list(reversed(leds))
+        self.card.set_led_colors(ctl(zone, "colors"), out)
         self.frame_shown.emit(zone, leds)
 
     def _on_connection(self, present):
