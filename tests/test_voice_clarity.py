@@ -11,7 +11,7 @@ MORPHS = ["Neutral", "Male", "Female", "Kid", "Elderly", "Deep Voice", "From Up 
           "Emo", "Elf", "Dwarf", "Demon", "Infiltrator", "Brute", "Orc", "Marine", "Chipmunk", "Robot"]
 
 
-class VoiceClarityTest(S.AppTestCase):
+class VoiceClarityCase(S.AppTestCase):
     def add(self):
         for name in (C.VC, C.VC_AEC, C.VC_NR, C.VC_SVM):
             self.mixer.add_bool(name, False)
@@ -24,10 +24,9 @@ class VoiceClarityTest(S.AppTestCase):
         pg.refresh()
         return pg
 
-    def test_needs_the_driver(self):
-        pg = self.tab()
-        self.assertTrue(pg.vc.missing.isVisible())
-        self.assertFalse(pg.vc.master.isVisible())
+
+class VoiceClarityTest(VoiceClarityCase):
+    live = True     # the Recording page on the realistic fake card
 
     def test_effects_wait_for_the_master(self):
         self.add()
@@ -70,9 +69,24 @@ class VoiceClarityTest(S.AppTestCase):
         self.assertEqual(S.PW.processes[-1][0], "pw-play")
 
 
+class OlderDriverVoiceClarityTest(VoiceClarityCase):
+    """Drivers before Voice Clarity (0.12.2): driver 0.6.8's snapshot."""
+
+    def test_needs_the_driver(self):
+        pg = self.tab()
+        self.assertTrue(pg.vc.missing.isVisible())
+        self.assertFalse(pg.vc.master.isVisible())
+
+
 class CardMonitorTest(S.AppTestCase):
+    live = True     # the Recording page on the realistic fake card
+
     def setUp(self):
         super().setUp()
+        # The live card is a 0.14.2 snapshot whose Voice Morphing was left on
+        # (Demon): the reset driver version, 0.6.8, would read that as Voice
+        # Clarity in use before 0.12.7's fix and hand the Monitor to Listen.
+        S.PARAMS["version"] = S.kit_testing.DRIVER_VERSION
         self.mixer.add_bool(C.MIC_MONITOR, False)
 
     def test_dsp_mode_uses_the_cards_monitor(self):
@@ -134,6 +148,8 @@ class DspPathTest(unittest.TestCase):
 
 class MonitorWithVoiceClarityTest(S.AppTestCase):
     """Driver 0.12.3 finding: the card's monitor breaks Voice Clarity recordings."""
+    live = True     # the Recording page on the realistic fake card
+
     def setUp(self):
         super().setUp()
         self.mixer.add_bool(C.MIC_MONITOR, False)

@@ -9,6 +9,8 @@ from sbcommand import card as C, config, pages
 
 
 class TabsTest(S.AppTestCase):
+    live = True     # every page's tabs on the realistic fake card
+
     def test_tab_names(self):
         for cls, names in ((pages.PlaybackPage, ["Speakers/Headphones", "Speaker Setup", "Digital"]),
                            (pages.RecordingPage, ["Microphone", "Voice Clarity", "Other Input"]),

@@ -213,13 +213,17 @@ class OpticalOutSinkTest(S.AppTestCase):
         self.assertEqual(n.optical_out_count, 2)
 
 
-class OtherInputTest(S.AppTestCase):
+class OtherInputCase(S.AppTestCase):
     def other(self):
         self.snapshot()
         pg = self.page(pages.RecordingPage)
         pg.show_tab(pg.OTHER_TAB)
         S.process(20)
         return pg, {sec.key: sec for sec in pg.inputs}
+
+
+class OtherInputTest(OtherInputCase):
+    live = True     # the Recording page on the realistic fake card
 
     def test_never_taken_for_the_mic(self):
         S.PW.add_optical_in(first=True, alsa_props=True)
@@ -396,6 +400,11 @@ class OtherInputTest(S.AppTestCase):
         self.assertIn("twice", sec.note.text())
         self.assertIn("ae9-optical-in.conf", sec.note.text())
 
+
+class OlderDriverOtherInputTest(OtherInputCase):
+    """Drivers without the optical controls (the optical in shows from them):
+    driver 0.6.8's snapshot."""
+
     def test_rear_rca_setup_hint(self):
         S.PCMS.update({3})
         pg, secs = self.other()
@@ -426,6 +435,8 @@ context.objects = [
 
 
 class WhatUHearRateTest(S.AppTestCase):
+    live = True     # the Recording page on the realistic fake card
+
     def setUp(self):
         super().setUp()
         os.makedirs(pipewire.PW_CONF_DIR, exist_ok=True)
@@ -508,6 +519,7 @@ if __name__ == "__main__":
 class WhatUHearRuleRateTest(S.AppTestCase):
     """Driver 0.11.0: What U Hear is the card profile's source; a WirePlumber
     rule pins its rate."""
+    live = True     # the Recording page on the realistic fake card
 
     def setUp(self):
         super().setUp()

@@ -8,7 +8,7 @@ import support as S
 from sbcommand import card as C, pages, pipewire
 
 
-class MicRateTest(S.AppTestCase):
+class MicRateCase(S.AppTestCase):
     def setUp(self):
         super().setUp()
         self.answer = True       # the "audio will drop" question
@@ -31,12 +31,9 @@ class MicRateTest(S.AppTestCase):
         c = pg.mic_rate
         return [c.itemText(k) for k in range(c.count()) if c.model().item(k).isEnabled()]
 
-    def test_offers_what_the_driver_records(self):
-        pg = self.mic(96000)
-        self.assertEqual(self.enabled(pg), ["Automatic", "48 kHz", "96 kHz"])
-        self.assertEqual(pg.mic_rate.currentText(), "Automatic")
-        self.assertEqual(pg.mic_depth.currentText(), "24-bit")
-        self.assertFalse(pg.mic_depth.isEnabled())
+
+class MicRateTest(MicRateCase):
+    live = True     # the Recording page on the realistic fake card
 
     def test_older_driver_is_48_only(self):
         pg = self.mic(48000)
@@ -102,6 +99,17 @@ class MicRateTest(S.AppTestCase):
         S.PW.capture = (96000, 2)
         pg = self.mic(96000)
         self.assertEqual(pg.mic_now.text(), "Recording now: 96 kHz · 24-bit · stereo")
+
+
+class OlderDriverMicRateTest(MicRateCase):
+    """Drivers without the Capture Bit Depth control: driver 0.6.8's snapshot."""
+
+    def test_offers_what_the_driver_records(self):
+        pg = self.mic(96000)
+        self.assertEqual(self.enabled(pg), ["Automatic", "48 kHz", "96 kHz"])
+        self.assertEqual(pg.mic_rate.currentText(), "Automatic")
+        self.assertEqual(pg.mic_depth.currentText(), "24-bit")
+        self.assertFalse(pg.mic_depth.isEnabled())
 
 
 if __name__ == "__main__":

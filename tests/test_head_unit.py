@@ -8,7 +8,7 @@ from sbcommand import card as C, pages
 from sbcommand import theme as T
 
 
-class HeadUnitTest(S.AppTestCase):
+class HeadUnitCase(S.AppTestCase):
     def add_all(self, auto=False, phones=False, mic=False):
         self.mixer.add_bool(C.HU_AUTO, auto)
         self.mixer.add_bool(C.HU_PHONES, phones)
@@ -20,13 +20,9 @@ class HeadUnitTest(S.AppTestCase):
         pg.refresh()
         return pg
 
-    def test_hidden_on_older_drivers(self):
-        pg = self.playback()
-        self.assertFalse(pg.hp_auto_row.isVisible())
-        self.assertEqual(pg.hp_sub.text(), "Head unit")
-        rec = self.page(pages.RecordingPage)
-        self.assertFalse(rec.mic_jack.isVisible())
-        self.assertFalse(rec.phantom.isVisible())
+
+class HeadUnitTest(HeadUnitCase):
+    live = True     # the Playback and Recording pages on the realistic fake card
 
     def test_auto_switch_off_by_default_and_drives_the_control(self):
         self.add_all()
@@ -116,17 +112,6 @@ class HeadUnitTest(S.AppTestCase):
         pg.refresh()
         self.assertTrue(pg.r_hp.isChecked())
 
-    def test_older_test_builds_names_still_work(self):
-        self.mixer.add_bool("Head Unit Phones Plugged", True)       # before the rename
-        self.mixer.add_bool("Head Unit Line In Plugged", True)
-        pg = self.playback()
-        self.assertTrue(self.ctx.card.has(C.HU_PHONES))
-        self.assertEqual(pg.hp_sub.text(), "3.5 mm jack: plugged in")
-        rec = self.page(pages.RecordingPage)
-        rec.show_tab(0)
-        rec.refresh()
-        self.assertEqual(rec.mic_jack.text(), "3.5 mm mic: plugged in")
-
     def test_details_moved_to_hover(self):
         self.add_all(phones=True)
         pg = self.playback()
@@ -153,7 +138,33 @@ class HeadUnitTest(S.AppTestCase):
         self.assertEqual(pages.output_name({"description": "AE-9 Analog Out"}), "AE-9 Analog Out")
 
 
+class OlderDriverHeadUnitTest(HeadUnitCase):
+    """Drivers without the head unit controls, or with their test-build names
+    (the live card has the released names): driver 0.6.8's snapshot."""
+
+    def test_hidden_on_older_drivers(self):
+        pg = self.playback()
+        self.assertFalse(pg.hp_auto_row.isVisible())
+        self.assertEqual(pg.hp_sub.text(), "Head unit")
+        rec = self.page(pages.RecordingPage)
+        self.assertFalse(rec.mic_jack.isVisible())
+        self.assertFalse(rec.phantom.isVisible())
+
+    def test_older_test_builds_names_still_work(self):
+        self.mixer.add_bool("Head Unit Phones Plugged", True)       # before the rename
+        self.mixer.add_bool("Head Unit Line In Plugged", True)
+        pg = self.playback()
+        self.assertTrue(self.ctx.card.has(C.HU_PHONES))
+        self.assertEqual(pg.hp_sub.text(), "3.5 mm jack: plugged in")
+        rec = self.page(pages.RecordingPage)
+        rec.show_tab(0)
+        rec.refresh()
+        self.assertEqual(rec.mic_jack.text(), "3.5 mm mic: plugged in")
+
+
 class MicGainTest(S.AppTestCase):
+    # Stays on driver 0.6.8's snapshot: each test starts from its
+    # "XLR Gain Capture Volume" (the live card has the renamed Mic Gain).
     def test_released_drivers_xlr_gain_name_still_works(self):
         pg = self.page(pages.RecordingPage)          # the 0.6.8 snapshot: "XLR Gain Capture Volume"
         pg.show_tab(0)
@@ -188,7 +199,7 @@ class MicGainTest(S.AppTestCase):
         self.assertEqual(list(mix.xlr.buttons), ["0", "1", "2", "3"])
 
 
-class PhantomPowerTest(S.AppTestCase):
+class PhantomPowerCase(S.AppTestCase):
     def rec(self, on=False, writable=True):
         self.mixer.add_bool(C.HU_PHANTOM, on, writable=writable)
         pg = self.page(pages.RecordingPage)
@@ -206,12 +217,9 @@ class PhantomPowerTest(S.AppTestCase):
         self.addCleanup(setattr, pages, "confirm_phantom", old)
         return asked
 
-    def test_hidden_without_the_control(self):
-        pg = self.page(pages.RecordingPage)
-        pg.show_tab(0)
-        pg.refresh()
-        self.assertFalse(pg.phantom.isVisible())
-        self.assertFalse(pg.phantom_btn.isVisible())
+
+class PhantomPowerTest(PhantomPowerCase):
+    live = True     # the Recording page on the realistic fake card
 
     def test_read_only_driver_shows_state_without_a_button(self):
         pg = self.rec(writable=False)
@@ -300,6 +308,17 @@ class PhantomPowerTest(S.AppTestCase):
         self.assertFalse(pg._editors[C.HU_PHANTOM].isEnabled())
         self.assertFalse(pg.phantom_box.isHidden())
         self.assertEqual(pg.phantom_mode.currentData(), "popup")
+
+
+class OlderDriverPhantomPowerTest(PhantomPowerCase):
+    """Drivers without the phantom power control: driver 0.6.8's snapshot."""
+
+    def test_hidden_without_the_control(self):
+        pg = self.page(pages.RecordingPage)
+        pg.show_tab(0)
+        pg.refresh()
+        self.assertFalse(pg.phantom.isVisible())
+        self.assertFalse(pg.phantom_btn.isVisible())
 
 
 if __name__ == "__main__":
