@@ -447,16 +447,43 @@ NOT_ANSWERING = ("The sound card stopped answering, so changes don't reach it. R
 _UNITS = "pipewire.socket pipewire-pulse.socket pipewire pipewire-pulse wireplumber"
 _OURS = "sbae9-sbc-encoder.service ae9-headroom.service"
 RELOAD_TOOL = "ae9-reload"     # driver 0.12.9+: the whole sequence below in one command
+                               # (ae-reload from 0.15.1: see tool_name)
+
+
+def _which(name):
+    return shutil.which(name)
+
+
+def driver_tool(name):
+    """The path of the driver's command `name` ("reload", "hp-profile", ...):
+    ae-<name> (driver 0.15.1+) if installed, else ae9-<name>, else None."""
+    return ae9.driver_tool(name, which=lambda n: _which(n))
+
+
+def tool_name(name):
+    """The driver's command `name` as users should type it: the installed
+    name (ae-<name> or ae9-<name>), else ae9-<name>, which every driver to
+    0.15.x has."""
+    return ae9.tool_name(name, which=lambda n: _which(n))
+
+
+_TOOL_RE = re.compile(r"\bae9?-(reload|full-dump|get-firmware|hp-profile|optical-passthrough|"
+                      r"ae7-enable|ae5-enable)\b")
+
+
+def tool_text(text):
+    """`text` with each of the driver's command names as installed (tool_name)."""
+    return _TOOL_RE.sub(lambda m: tool_name(m.group(1)), text)
 
 
 def reload_tool():
-    """The driver's ae9-reload, if it's installed (driver 0.12.9+). None for
+    """The driver's reload command, if it's installed (driver 0.12.9+). None for
     a card on the kernel's ca0132 driver: it reloads ours, not that one."""
     return _which_reload() if on_our_driver() else None
 
 
 def _which_reload():
-    return shutil.which(RELOAD_TOOL)
+    return driver_tool("reload")
 
 
 # ae9-reload (driver 0.12.13+) writes its PID while it reloads (the rules

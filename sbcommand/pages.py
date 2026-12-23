@@ -55,7 +55,7 @@ def info_button(text, tip=None):
     function, for texts worded by the managed card's profile; both are worded
     when shown, not when the button is made (often before a card is found)."""
     def body():
-        return C.for_card(text() if callable(text) else text)
+        return C.tool_text(C.for_card(text() if callable(text) else text))
     b = tool("info", tip or body(), 18)
     if not tip:
         _FreshTip(b, body)
@@ -1237,24 +1237,26 @@ class PlaybackPage(Page):
                 if not ok:
                     it = self.hp_prof.model().item(self.hp_prof.count() - 1)
                     it.setEnabled(False)
-                    it.setToolTip(f"No {key_file(files[i][0])}: reinstall it (ae9-get-firmware for "
-                                  "Creative's, ae9-hp-profile for your own)")
+                    it.setToolTip(C.tool_text(f"No {key_file(files[i][0])}: reinstall it "
+                                              "(ae9-get-firmware for Creative's, ae9-hp-profile "
+                                              "for your own)"))
         self.hp_prof.setCurrentIndex(max(0, self.hp_prof.findData(k)))
         # shown with the driver's custom slots (0.12.2+); the command comes with
         # the driver's packages, but a source install before 0.12.7 lacks it
         self.hp_make.setVisible(custom0 is not None)
         self.hp_make.setToolTip("Makes a profile for your headphones from AutoEQ's published "
                                 "measurements and installs it in a free custom slot"
-                                if shutil.which("ae9-hp-profile") else
-                                "The driver's ae9-hp-profile command isn't installed: click for how")
+                                if C.driver_tool("hp-profile") else
+                                C.tool_text("The driver's ae9-hp-profile command isn't installed: "
+                                            "click for how"))
         curves = C.headphone_curves()
         direct = C.direct_on(self.card) or self.card.inactive(C.HP_PROFILE)
         self.hp_prof.setEnabled(bool(curves) and not direct)
         live = pipewire.card_stream()
         if not curves:
-            note = ("Needs Creative's headphone curves: run sudo ae9-get-firmware "
-                    "AECMDMasterInstaller_3.4.92.00.exe (Creative's Sound Blaster Command "
-                    "installer for the AE-9).")
+            note = C.tool_text("Needs Creative's headphone curves: run sudo ae9-get-firmware "
+                               "AECMDMasterInstaller_3.4.92.00.exe (Creative's Sound Blaster "
+                               "Command installer for the AE-9).")
         elif direct:
             note = "Works with Direct Mode off."
         elif k and out != 1:
@@ -1283,9 +1285,9 @@ class PlaybackPage(Page):
             self.card.set(C.HP_PROFILE, i)
 
     def _make_hp_profile(self):
-        if not shutil.which("ae9-hp-profile"):
+        if not C.driver_tool("hp-profile"):
             box = QMessageBox(QMessageBox.Information, "Make custom profile",
-                              HP_TOOL_MISSING, QMessageBox.Ok, self)
+                              C.tool_text(HP_TOOL_MISSING), QMessageBox.Ok, self)
             box.setTextInteractionFlags(Qt.TextSelectableByMouse)
             box.exec()
             return
@@ -1744,7 +1746,7 @@ class HpProfileDialog(QDialog):
         self.setMinimumWidth(620)
         self.installed = None
         self.settings = settings
-        self.tool = shutil.which("ae9-hp-profile")
+        self.tool = C.driver_tool("hp-profile")
         lay = QVBoxLayout(self)
         self.tab_bar = TabBar(["From a measurement", "Parametric EQ"])
         self.tab_stack = TabPages()
@@ -1879,7 +1881,8 @@ class HpProfileDialog(QDialog):
             return
         if not shutil.which("pkexec"):
             self._say("Needs pkexec to install (it asks for your password)." if own else
-                      f"Needs pkexec to install. In a terminal:\n  sudo ae9-hp-profile add \"{name}\" {key}")
+                      C.tool_text(f"Needs pkexec to install. In a terminal:\n"
+                                  f"  sudo ae9-hp-profile add \"{name}\" {key}"))
             return
         self._dir = tempfile.mkdtemp(prefix="sbae9-hp-")
         csv_path, bin_path = os.path.join(self._dir, "curve.csv"), os.path.join(self._dir, "profile.bin")
@@ -4425,7 +4428,7 @@ class SettingsPage(Page):
             lines[2:5] = ["Rates and bit depths: set by the card (the kernel's ca0132 driver)"]
             off = C.waiting()
             if off and off[0] == C.model().key:      # an AE-7 / AE-5 ours could run
-                cmd = C.ae9.WAITING[off[0]][off[1]][1]
+                cmd = C.tool_text(C.ae9.WAITING[off[0]][off[1]][1])
                 lines.append(f"SbAe9-Drv can run this card too (experimental): {cmd}")
         elif C.model().key == "ae5":
             lines.append(AE5_NOTE + (AE5_PLAIN_NOTE if C.board().subsystem == AE5_PLAIN else ""))

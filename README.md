@@ -304,6 +304,11 @@ The app works with older drivers and hides or greys out what they can't do.
 For everything, use the latest
 [SbAe9-Drv release](https://github.com/3xHelix/SbAe9-Drv/releases).
 
+From driver 0.15.1 the driver's commands are named `ae-*` (`ae-reload`,
+`ae-hp-profile`, `ae-get-firmware`, `ae-ae7-enable`, `ae-ae5-enable`, ...).
+The old `ae9-*` names still work as links. This README uses the old names,
+which work with every driver so far. The app shows whichever one is installed.
+
 <details>
 <summary>Which driver version each feature needs</summary>
 

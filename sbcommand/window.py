@@ -558,8 +558,8 @@ def no_card_reason(card):
     if off:
         key, state = off
         if key == "ae5":
-            return AE5_UNBOUND_BAR if state == "unbound" else AE5_OFF_BAR
-        return AE7_PARKED_BAR if state == "parked" else AE7_OFF_BAR
+            return C.tool_text(AE5_UNBOUND_BAR if state == "unbound" else AE5_OFF_BAR)
+        return C.tool_text(AE7_PARKED_BAR if state == "parked" else AE7_OFF_BAR)
     other = C.ca0132_found()
     if other:
         return CA0132_OFFER_BAR.format(name=other[0].name)
@@ -627,7 +627,7 @@ class NoCardPage(QWidget):
         self.copy_btn.show()
         if reloading:
             self.title.setText(C.for_card(RELOADING_TITLE))
-            self.sub.setText(RELOADING_SUB)
+            self.sub.setText(C.tool_text(RELOADING_SUB))
             self.steps_box.hide()
             return
         off = C.waiting() if answering else None
@@ -637,7 +637,7 @@ class NoCardPage(QWidget):
             self.title.setText(title)
             words, command, reboot = ae9.WAITING[key][state]
             self.sub.setText(words + (reboot_words if reboot else AE7_CHECK))
-            self.steps.setText(command)
+            self.steps.setText(C.tool_text(command))
             self.copy_btn.setText("Copy command")
             self.steps_box.setVisible(True)
             return
@@ -661,7 +661,7 @@ class NoCardPage(QWidget):
         self.sub.setText(C.for_card(NO_CARD_SUB if answering else RELOAD_TOOL_SUB if tool
                                     else NOT_ANSWERING_SUB))
         # ae9-reload (driver 0.12.9+) when it's there; the commands by hand before it
-        self.steps.setText(C.RELOAD_TOOL if tool else C.RELOAD_STEPS)
+        self.steps.setText(C.tool_name("reload") if tool else C.RELOAD_STEPS)
         self.copy_btn.setText("Copy command" if tool else "Copy commands")
         self.steps_box.setVisible(not answering)
 

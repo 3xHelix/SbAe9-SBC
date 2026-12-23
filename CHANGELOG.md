@@ -5,6 +5,10 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Ready for driver 0.15.1's command names: the app finds and shows the
+  driver's `ae-*` commands (`ae-reload`, `ae-hp-profile`, `ae-ae7-enable`, ...)
+  when they're installed, else the `ae9-*` ones, so it works with every
+  driver version (kit 0.8.3).
 - AE-5 Lighting: two quick changes (say, the LED count's + pressed twice,
   or a zone switch then the master) no longer lose the second one.
 - AE-5 Lighting on SbAe9-Drv: a strip LED count below 10 on the card (set by

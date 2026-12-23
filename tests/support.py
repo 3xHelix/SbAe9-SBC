@@ -293,6 +293,10 @@ DRIVER = {"loaded": True, "listed": True}   # /sys/module/snd_hda_codec_creative
 C._module_loaded = lambda path: DRIVER["loaded"]
 C.card_listed = lambda card_id="AE9": DRIVER["listed"]
 C._which_reload = lambda: "/usr/bin/ae9-reload" if DRIVER["reload_tool"] else None
+# The driver's commands that are "installed" (ae9-<x>, or ae-<x> from driver
+# 0.15.1): none unless a test adds them, never the machine's own
+DRIVER_TOOLS = set()
+C._which = lambda name: "/usr/bin/" + name if name in DRIVER_TOOLS else None
 # ae9-reload's notice (driver 0.12.13): a temp file, never the real runtime dir
 RELOAD_NOTICE = os.path.join(_TMP, "ae9-reload")
 C.reload_notice_path = lambda: RELOAD_NOTICE
@@ -367,6 +371,7 @@ def reset():
         os.remove(RELOAD_NOTICE)
     PCMS.clear()
     PLAYBACK_PCMS.clear()
+    DRIVER_TOOLS.clear()
     ENCODER.update({"ffmpeg": {"ac3", "dca"}, "active": False, "calls": []})
     PARAMS.update({"pcm_rates": "1", "pcm_bits": "24", "surround": "1", "surround_96k": "0",
                    "version": "0.6.8"})
