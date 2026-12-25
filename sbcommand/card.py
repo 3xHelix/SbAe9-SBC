@@ -43,6 +43,12 @@ INPUT_SELECT = "Multipurpose Input Select"    # the AE-7 (driver 0.14): Micropho
 # (MIC is the mic's level only); written while the mic is picked, it's sent
 # at the next switch to Line-In.
 LINE_IN = "Line-In Capture Volume"
+# The AE-5 (driver 0.15.1): its Multipurpose Input Select has a third item,
+# the PC case's front-panel mic on the card's front-panel header, and a
+# read-only plug report for the header's headphone jack. Driver 0.15.0 has
+# neither (nor the select or LINE_IN): the app shows only what's there.
+FRONT_MIC = "Front Microphone"
+FP_PHONES = "Front Panel Headphone Plugged"
 # Older names of renamed controls: released drivers' (kept for good) and some
 # test builds' (until every build in use has the new ones).
 ALIASES = {
@@ -1342,6 +1348,30 @@ def locked_on(name):
 def untested(name):
     """The control is there on the managed card but untested on it."""
     return name in UNTESTED.get(model().key, ())
+
+
+# Cards whose Line-In records the jack as it is (driver 0.15.1's AE-5,
+# card-tested): Mic Gain is held at 0 dB, Voice Clarity and Voice Morph
+# leave it alone (the voice processor never takes Line-In), and the card's
+# mic monitor doesn't play it. Line-In's level is LINE_IN; Capture Volume
+# and Mic Gain stay the mic's, kept for the next switch back.
+LINE_IN_PLAIN = ("ae5",)
+
+
+def input_item(card):
+    """The Multipurpose Input Select item picked ("Line-In", ...), or None."""
+    return card.get_item(INPUT_SELECT) if card.present and card.has(INPUT_SELECT) else None
+
+
+def line_in_picked(card):
+    """The combo jack takes a line-level source (Multipurpose Input Select)."""
+    return (input_item(card) or "").lower().startswith("line")
+
+
+def line_in_plain(card):
+    """Line-In is picked on a card whose Line-In skips Mic Gain, Voice
+    Clarity and the card's mic monitor (LINE_IN_PLAIN)."""
+    return model().key in LINE_IN_PLAIN and on_our_driver() and line_in_picked(card)
 
 
 def has_head_unit():

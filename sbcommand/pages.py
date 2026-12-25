@@ -1123,11 +1123,19 @@ class PlaybackPage(Page):
         if card_jack:
             # the AE-7's own headphone jack reports plugs
             plugged = bool(self.card.get(C.CARD_PHONES))
+            front = bool(self.card.get(C.FP_PHONES, False))   # the AE-5's front-panel header (0.15.1)
             self.hp_hint.text.setText("Headphones are plugged into the card, but it plays "
-                                      "on Speakers.")
-            self.hp_sub.setText("Headphone jack: plugged in" if plugged
-                                else "Headphone jack: nothing plugged in")
-            self.hp_sub.setToolTip(headphones_tip())
+                                      "on Speakers." if plugged or not front else
+                                      "Headphones are plugged into the PC's front panel, but the "
+                                      "card plays on Speakers.")
+            sub = ("Headphone jack: plugged in" if plugged
+                   else "Headphone jack: nothing plugged in")
+            if self.card.has(C.FP_PHONES):
+                sub += "\nFront panel: " + ("plugged in" if front else "nothing plugged in")
+            self.hp_sub.setText(sub)
+            self.hp_sub.setToolTip(headphones_tip() + (FRONT_PANEL_TIP if self.card.has(C.FP_PHONES)
+                                                       else ""))
+            plugged = plugged or front
         elif self.card.has(C.HU_PHONES):
             self.hp_sub.setText("3.5 mm jack: plugged in" if plugged else "3.5 mm jack: nothing plugged in")
             self.hp_sub.setToolTip("Only the head unit's 3.5 mm headphone jack reports plugs, "
@@ -2110,9 +2118,33 @@ DSD_HINT_AE7 = ("Experimental, driver 0.14.2+: Direct Mode, DSD64, stereo, for p
                 "volume. Asks for your password, and stays set after a reboot.")
 PHANTOM_TIP = ("48 V phantom power for the head unit's XLR/TRS jack, for condenser mics "
                "that need it. The head unit's own button switches it too.")
+FRONT_PANEL_TIP = ("\n\nFront panel: the headphone jack on your PC case's front panel, through "
+                   "the card's front-panel header. It plays with Headphones picked, as the "
+                   "card's own jack does; plugging it in doesn't switch the output.")
 JACK_TIP = ("The card's Line-in / Mic-in jack takes a microphone or a line-level source "
             "(a mixer, a phone, another device's line out): pick what's plugged in.\n\n"
             "It can't switch while something records from the card: stop the recording first.")
+JACK_TIP_FRONT = (
+    "Creative's Multipurpose Input Select: what the card records from.\n\n"
+    "• Microphone: a mic in the card's Mic In / Line In jack.\n"
+    "• Line-In: a line-level source in the same jack (a mixer, a phone, another device's "
+    "line out). Its level is Line-In level below; Mic Gain stays at 0 dB, and Voice "
+    "Clarity and the card's mic monitor leave it alone.\n"
+    "• Front Microphone: the mic jack on your PC case's front panel, through the card's "
+    "front-panel header.\n\n"
+    "It can't change while something records from the card: stop the recording first.")
+INPUT_BUSY = ("The input can't change while something records from the card: stop the "
+              "recording, then try again.")
+
+
+def jack_tip(items):
+    """The input select's (i) text: the AE-5's three inputs, or the combo jack's two."""
+    return JACK_TIP_FRONT if C.FRONT_MIC in items else JACK_TIP
+
+
+def input_label(items):
+    """The input select's label: "Input" with a front-panel mic, else the jack's."""
+    return "Input" if C.FRONT_MIC in items else "The jack takes"
 PHANTOM_ARM_MS = 3000      # two-click mode: how long the first click stays armed
 PHANTOM_ERRORS = {
     errno.EBUSY: "Phantom power can't be switched on yet (card just started); "
@@ -2170,6 +2202,17 @@ OPTICAL_PLAYS_TIP = (
 LINE_IN_TIP = ("The level of the jack in Line-In mode (driver 0.14.1). The Level slider above "
                "is the mic's; each keeps its own. Set while the jack takes a microphone, it "
                "applies when you switch to Line-In. Line-In mode is experimental.")
+LINE_IN_TIP_PLAIN = ("The recording level in Line-In mode, -89 to +9 dB (far left mutes). The "
+                     "Level slider above is the mic's; each keeps its own. Set while another "
+                     "input is picked, it applies when you switch to Line-In. In Line-In, Mic "
+                     "Gain stays at 0 dB and Voice Clarity leaves the recording alone.")
+LINE_IN_GAIN_NOTE = "Held at 0 dB in Line-In"
+LINE_IN_VC_NOTE = ("Line-In is picked (Recording → Microphone): Voice Clarity and Voice Morph "
+                   "leave it alone, and it records as is. They apply again to the microphones.")
+
+
+def line_in_tip():
+    return LINE_IN_TIP_PLAIN if C.model().key in C.LINE_IN_PLAIN else LINE_IN_TIP
 
 
 def line_in_text(raw):
@@ -2860,6 +2903,8 @@ class VoiceClarity(QWidget):
                     "wideband voice (up to 8 kHz): for calls and chat, not music.")
         if on and not C.on_our_driver():
             note = "On: the card's voice processing works on the mic."   # ours' timing isn't ca0132's
+        if C.line_in_plain(self.card):
+            note = LINE_IN_VC_NOTE
         self.note.setText(note)
 
     # --- Voice Morph's Test: 5 s from the mic, then played back
@@ -3181,6 +3226,9 @@ class RecordingPage(Page):
                                  "dynamic mics, 0 dB for loud sources or condensers.\n\n"
                                  "+30 dB shows only with the driver's mic_boost_30 option "
                                  "(0.12.7+): for very quiet mics; normal speech can clip."))
+        self.gain_note = label(LINE_IN_GAIN_NOTE, "muted")
+        self.gain_note.setVisible(False)
+        xr.addWidget(self.gain_note)
         xr.addStretch()
         g.addLayout(xr, 3, 1)
         self.listen_title = label("Listen")
@@ -3265,12 +3313,13 @@ class RecordingPage(Page):
         jr = QHBoxLayout(self.jack_row)
         jr.setContentsMargins(0, 0, 0, 0)
         jr.setSpacing(10)
-        jr.addWidget(label("The jack takes"))
+        self.jack_lbl = label("The jack takes")
+        jr.addWidget(self.jack_lbl)
         self.jack_sel = QComboBox()
         self.jack_sel.setMinimumWidth(150)
         self.jack_sel.activated.connect(self._pick_jack)
         jr.addWidget(self.jack_sel)
-        jr.addWidget(info_button(JACK_TIP))
+        jr.addWidget(info_button(lambda: jack_tip(self.card.items(C.INPUT_SELECT))))
         jr.addStretch()
         self.jack_row.setVisible(False)
         self.lay.addWidget(self.jack_row)
@@ -3293,7 +3342,7 @@ class RecordingPage(Page):
         self.line_val = label("", "muted")
         self.line_val.setMinimumWidth(60)
         lr2.addWidget(self.line_val)
-        lr2.addWidget(info_button(LINE_IN_TIP))
+        lr2.addWidget(info_button(line_in_tip))
         lr2.addStretch()
         self.line_row.setVisible(False)
         self.lay.addWidget(self.line_row)
@@ -3409,10 +3458,9 @@ class RecordingPage(Page):
     def _pick_jack(self, i):
         err = self.card.write(C.INPUT_SELECT, i)
         if err == errno.EBUSY:
-            self._jack_say("The jack can't switch while something records from the card: "
-                           "stop the recording, then try again.")
+            self._jack_say(INPUT_BUSY)
         elif err:
-            self._jack_say(f"Couldn't switch the jack ({os.strerror(err)}).")
+            self._jack_say(f"Couldn't switch the input ({os.strerror(err)}).")
         else:
             self._jack_say("")
         self.refresh()
@@ -3431,10 +3479,11 @@ class RecordingPage(Page):
         if [self.jack_sel.itemText(k) for k in range(self.jack_sel.count())] != items:
             self.jack_sel.clear()
             self.jack_sel.addItems(items)
+        self.jack_lbl.setText(input_label(items))
         k = int(self.card.get(C.INPUT_SELECT, 0) or 0)
         self.jack_sel.setCurrentIndex(k)
         line = k < len(items) and items[k].lower().startswith("line")
-        if line and C.untested(C.INPUT_SELECT) and not self.jack_note.text().startswith(("The jack", "Couldn't")):
+        if line and C.untested(C.INPUT_SELECT) and not self.jack_note.text().startswith(("The input", "Couldn't")):
             self._jack_say(C.for_card("Experimental: Line-In isn't confirmed on the AE-9 yet. In "
                                       "the one test with a real source it recorded near-silence."))
         elif not line and self.jack_note.text().startswith("Experimental"):
@@ -3564,6 +3613,8 @@ class RecordingPage(Page):
             return False
         if self.card.get(C.MIC_MONITOR, False):
             return True
+        if C.line_in_plain(self.card):
+            return False          # the AE-5: the card's monitor doesn't play Line-In
         return not C.vc_needs_listen(self.card) and not self.ctx.monitor.running
 
     def _listen(self, on):
@@ -3602,8 +3653,13 @@ class RecordingPage(Page):
         card_mon = self._card_monitor()
         if card_mon:
             self.listen_title.setText("Monitor")
-            self.listen_lbl.setText("Hear the mic live, mixed in the card with no delay "
-                                    "(use headphones to avoid feedback)")
+            if C.line_in_plain(self.card):
+                self.listen_lbl.setText("The card's mic monitor is on, but it doesn't play "
+                                        "Line-In: switch it off, then on again to listen "
+                                        "through PipeWire")
+            else:
+                self.listen_lbl.setText("Hear the mic live, mixed in the card with no delay "
+                                        "(use headphones to avoid feedback)")
             self.listen_lbl.setToolTip("The card's own mic monitor (Direct Mode off)")
             self.listen.setCheckedSilently(bool(self.card.get(C.MIC_MONITOR, False)))
         else:
@@ -3614,6 +3670,8 @@ class RecordingPage(Page):
                        if C.direct_on(self.card) else
                        ": through PipeWire while Voice Clarity is on, with a short delay"
                        if C.vc_needs_listen(self.card) else ": through PipeWire, with a short delay")
+            if C.line_in_plain(self.card) and self.card.has(C.MIC_MONITOR):
+                why = ": Line-In through PipeWire, with a short delay"
             self.listen_lbl.setText("Hear the mic live (use headphones to avoid feedback)" + why)
             self.listen_lbl.setToolTip("Plays the mic through the default output")
             self.listen.setCheckedSilently(self.ctx.monitor.running)
@@ -3685,7 +3743,10 @@ class RecordingPage(Page):
         self._refresh_line_in()
         self.vc.refresh()
         self.mic_jack.setVisible(self.card.has(C.HU_MIC) or self.card.has(C.CARD_MIC))
-        if self.card.has(C.HU_MIC):
+        if C.input_item(self.card) == C.FRONT_MIC:
+            # the AE-5's front-panel mic: the header reports no mic plugs
+            self.mic_jack.setText("Recording from the PC case's front-panel mic jack")
+        elif self.card.has(C.HU_MIC):
             self.mic_jack.setText("3.5 mm mic: " + (
                 "plugged in" if self.card.get(C.HU_MIC) else "nothing plugged in"))
         elif self.card.has(C.CARD_MIC):
@@ -3696,6 +3757,9 @@ class RecordingPage(Page):
         self.mic.set_state(raw / 99, muted, C.mic_text(raw))
         self.xlr.set_options(*mic_gain_steps(self.card))
         self.xlr.set_value(str(self.card.get(C.MIC_GAIN, 1)))
+        plain = C.line_in_plain(self.card)
+        self.xlr.setEnabled(not plain)
+        self.gain_note.setVisible(plain)
 
 
 # =====================================================================================
@@ -3958,6 +4022,27 @@ class MixerPage(Page):
         r += 1
         g.addWidget(label("Recording", "sectionTitle"), r, 0)
         r += 1
+        # Multipurpose Input Select (the AE-5 / AE-7, newer drivers): Creative's
+        # Mixer has it in its Recording section too
+        self.input_lbl = label("Input")
+        g.addWidget(self.input_lbl, r, 0)
+        self.input_row = QWidget()
+        ir = QHBoxLayout(self.input_row)
+        ir.setContentsMargins(0, 0, 0, 0)
+        ir.setSpacing(10)
+        self.input_sel = QComboBox()
+        self.input_sel.setMinimumWidth(170)
+        self.input_sel.activated.connect(self._pick_input)
+        ir.addWidget(self.input_sel)
+        ir.addWidget(info_button(lambda: jack_tip(self.card.items(C.INPUT_SELECT))))
+        ir.addStretch()
+        g.addWidget(self.input_row, r, 1)
+        r += 1
+        self.input_note = label("", "hint", wrap=True)
+        g.addWidget(self.input_note, r, 1)
+        for w in (self.input_lbl, self.input_row, self.input_note):
+            w.setVisible(False)
+        r += 1
         g.addWidget(label("Microphone"), r, 0)
         self.mic = VolumeRow("mic", "mic-off")
         self.mic.valueChanged.connect(Throttle(lambda v: self.card.set(C.MIC, round(v * 99)), 40))
@@ -3969,9 +4054,34 @@ class MixerPage(Page):
         self.xlr = Segmented(steps, labels=labels)
         self.xlr.selected.connect(lambda v: self.card.set(C.MIC_GAIN, int(v)))
         xr = QHBoxLayout()
+        xr.setSpacing(12)
         xr.addWidget(self.xlr)
+        self.gain_note = label(LINE_IN_GAIN_NOTE, "muted")
+        self.gain_note.setVisible(False)
+        xr.addWidget(self.gain_note)
         xr.addStretch()
         g.addLayout(xr, r, 1)
+        r += 1
+        # Line-In's own level (Line-In Capture Volume), as on the Recording page
+        self.line_lbl = label("Line-In")
+        g.addWidget(self.line_lbl, r, 0)
+        self.line_row = QWidget()
+        lr = QHBoxLayout(self.line_row)
+        lr.setContentsMargins(0, 0, 0, 0)
+        lr.setSpacing(10)
+        self.line_in = QSlider(Qt.Horizontal)
+        self.line_in.setRange(0, 99)
+        self.line_in.setPageStep(3)
+        line_set = Throttle(lambda v: self.card.set(C.LINE_IN, v), 40)
+        self.line_in.valueChanged.connect(lambda v: (self.line_val.setText(line_in_text(v)), line_set(v)))
+        lr.addWidget(self.line_in, 1)
+        self.line_val = label("", "muted")
+        self.line_val.setMinimumWidth(60)
+        lr.addWidget(self.line_val)
+        lr.addWidget(info_button(line_in_tip))
+        g.addWidget(self.line_row, r, 1)
+        for w in (self.line_lbl, self.line_row):
+            w.setVisible(False)
         g.setColumnStretch(1, 1)
         g.setColumnMinimumWidth(0, 130)
         box = QWidget()
@@ -4058,6 +4168,44 @@ class MixerPage(Page):
         if n.source:
             pipewire.set_mute(n.source["id"], muted)
 
+    def _pick_input(self, i):
+        err = self.card.write(C.INPUT_SELECT, i)
+        if err == errno.EBUSY:
+            self.input_note.setText(INPUT_BUSY)
+        elif err:
+            self.input_note.setText(f"Couldn't switch the input ({os.strerror(err)}).")
+        else:
+            self.input_note.setText("")
+        self.input_note.setVisible(bool(self.input_note.text()))
+        self.refresh()
+
+    def _refresh_inputs(self):
+        has = self.card.has(C.INPUT_SELECT)
+        for w in (self.input_lbl, self.input_row):
+            w.setVisible(has)
+        if not has:
+            self.input_note.setText("")
+        self.input_note.setVisible(has and bool(self.input_note.text()))
+        if has:
+            items = self.card.items(C.INPUT_SELECT)
+            if [self.input_sel.itemText(k) for k in range(self.input_sel.count())] != items:
+                self.input_sel.clear()
+                self.input_sel.addItems(items)
+            self.input_sel.setCurrentIndex(int(self.card.get(C.INPUT_SELECT, 0) or 0))
+        has = self.card.has(C.LINE_IN)
+        for w in (self.line_lbl, self.line_row):
+            w.setVisible(has)
+        if has:
+            raw = int(self.card.get(C.LINE_IN, 0) or 0)
+            if not self.line_in.isSliderDown():
+                self.line_in.blockSignals(True)
+                self.line_in.setValue(raw)
+                self.line_in.blockSignals(False)
+            self.line_val.setText(line_in_text(raw))
+        plain = C.line_in_plain(self.card)
+        self.xlr.setEnabled(not plain)
+        self.gain_note.setVisible(plain)
+
     def refresh(self):
         n = self.ctx.pw.nodes
         self._refresh_channels()
@@ -4073,6 +4221,7 @@ class MixerPage(Page):
         self.mic.set_state(mraw / 99, mm, C.mic_text(mraw))
         self.xlr.set_options(*mic_gain_steps(self.card))
         self.xlr.set_value(str(self.card.get(C.MIC_GAIN, 1)))
+        self._refresh_inputs()
 
 
 # =====================================================================================
