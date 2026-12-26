@@ -816,9 +816,7 @@ class OurDriverLighting:
         return {"master": master, "zones": zones if master else {}, "missing": NO_DRIVER_CONTROLS}
 
     def read(self, st, first=False):
-        """The switches and count from the card. Writes only a strip count
-        below the page's range (another tool's 1-9): set to its lowest, so
-        the card lights as many LEDs as the frames are made for."""
+        """The switches and count from the card. Never writes (see fix_count)."""
         st["on"] = bool(self.card.get(CONTROLS["master"], st["on"]))
         for zone in ZONES:
             z = st["zones"][zone]
@@ -828,8 +826,16 @@ class OurDriverLighting:
                 n = self.card.get(ctl(zone, "count"))
                 if isinstance(n, int) and n >= 1:
                     z["count"] = max(COUNT_RANGE[0], min(n, COUNT_RANGE[1]))
-                    if n < COUNT_RANGE[0]:
-                        self.card.set(ctl(zone, "count"), z["count"])
+
+    def fix_count(self):
+        """A strip count below the page's range on the card (another tool's
+        1-9): set it to the lowest, so the card lights as many LEDs as the
+        frames are made for. Only from the page, never at the app's start."""
+        if not self.has(EXTERNAL, "count"):
+            return
+        n = self.card.get(ctl(EXTERNAL, "count"))
+        if isinstance(n, int) and 1 <= n < COUNT_RANGE[0]:
+            self.card.set(ctl(EXTERNAL, "count"), COUNT_RANGE[0])
 
     def count(self, z, zone):
         return INTERNAL_LEDS if zone == INTERNAL else z.get("count", DEFAULT_COUNT)
@@ -1520,6 +1526,8 @@ class LightingPage(Page):
             # undo the user's newer change. Read again once the burst is out.
             self._show_state()
             return
+        if hasattr(self.backend, "fix_count"):
+            self.backend.fix_count()
         self.backend.read(self.state, first=not self._loaded)
         self._loaded = True
         self._show_state()

@@ -832,6 +832,12 @@ class OursCountBelowRangeTest(OursCase):
         self.assertEqual(pg.count.value(), lighting.COUNT_RANGE[0])
 
 
+    def test_not_written_by_just_starting_the_app(self):
+        self.ctx.lighting.resume()
+        S.process(lighting.WRITE_MS + 40)
+        self.assertEqual(self.mixer.get(L["external_count"]), 5)
+
+
 class OursQuickChangesTest(OursCase):
     """Two changes inside one write interval: the card's echo of the first
     write must not undo the second (the read-back waits for the burst)."""
