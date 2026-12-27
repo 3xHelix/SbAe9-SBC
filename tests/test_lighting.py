@@ -401,18 +401,20 @@ def led_specs(skip=()):
         "internal_colors": _spec(L["internal_colors"], BY, [0] * 15, count=15, hi=0),
         "external_colors": _spec(L["external_colors"], BY, [0] * 300, count=300, hi=0),
         "external_count": _spec(L["external_count"], I, 10, lo=1, hi=100),
+        "brightness": _spec(L["brightness"], I, 100, lo=0, hi=100),
     }
     return [s for k, s in specs.items() if k not in skip]
 
 
 class ControlsTest(unittest.TestCase):
-    def test_no_brightness_controls(self):
-        self.assertFalse([k for k in L if "brightness" in k])
-        self.assertFalse([v for v in L.values() if "Brightness" in v])
+    def test_driver_0151_names(self):
+        self.assertEqual(L["master"], "LED Switch")
+        self.assertEqual(L["internal_colors"], "AE-5 On-Card LEDs")
+        self.assertEqual(L["brightness"], "LED Brightness")
 
 
 class OursCase(NoEngineTimer, OurAE5Case):
-    skip = ()               # led_specs() keys the driver doesn't have
+    skip = ("brightness",)  # led_specs() keys the driver doesn't have
     leds = True             # False: none of the LED controls
     stored = None
 
@@ -466,7 +468,7 @@ class OursHiddenTest(OursCase):
 
 
 class OursNoMasterTest(OursCase):
-    skip = ("master",)
+    skip = ("brightness", "master",)
 
     def test_hidden_without_the_master(self):
         self.assertFalse(window.page_offered(lighting_entry(), self.ctx.card))
@@ -476,7 +478,7 @@ class OursNoMasterTest(OursCase):
 
 class OursMasterOnlyTest(OursCase):
     """A driver with the master switch but no zone colours: not offered."""
-    skip = ("internal_colors", "external_colors")
+    skip = ("brightness", "internal_colors", "external_colors")
 
     def test_hidden_without_any_colours(self):
         self.assertFalse(window.page_offered(lighting_entry(), self.ctx.card))
@@ -539,7 +541,7 @@ class OursShownTest(OursCase):
 
 
 class OursNoInternalTest(OursCase):
-    skip = ("internal_switch", "internal_colors")
+    skip = ("brightness", "internal_switch", "internal_colors")
 
     def test_no_zone_picker(self):
         pg = self.open()
@@ -549,7 +551,7 @@ class OursNoInternalTest(OursCase):
 
 
 class OursNoCountTest(OursCase):
-    skip = ("external_count", "external_switch")
+    skip = ("brightness", "external_count", "external_switch")
 
     def test_rows_follow_the_controls(self):
         pg = self.zone(self.open(), lighting.EXTERNAL)
@@ -560,7 +562,7 @@ class OursNoCountTest(OursCase):
 
 
 class OursNoColorsTest(OursCase):
-    skip = ("internal_colors", "external_colors")
+    skip = ("brightness", "internal_colors", "external_colors")
 
     def test_no_motion_or_colours(self):
         pg = self.zone(self.open(), lighting.EXTERNAL)
@@ -813,6 +815,66 @@ class OursNoWriteTest(OursCase):
         self.assertEqual(self.mixer.writes, [])
         self.assertEqual(pg.state["zones"]["external"]["count"], 12)
         self.assertEqual(pg.state["zones"]["external"]["motion"], lighting.CYCLE)  # no reset
+
+
+class Driver0151Case(OursCase):
+    """Driver 0.15.1 with ae5_led=1: LED Switch, AE-5 On-Card LEDs and LED
+    Brightness; no zone switch and no strip."""
+    skip = ("internal_switch", "external_switch", "external_colors", "external_count")
+
+
+class Driver0151Test(Driver0151Case):
+    def test_shown_with_the_card_leds_only(self):
+        self.assertTrue(window.page_offered(lighting_entry(), self.ctx.card))
+        pg = self.open()
+        self.assertFalse(pg.zone_pick.isVisibleTo(pg))
+        self.assertEqual(pg.zone(), lighting.INTERNAL)
+        self.assertEqual([c for c, _ in pg.preview.rows], ["Card LEDs"])
+        self.assertFalse(pg.zone_switch.isVisibleTo(pg))
+        self.assertFalse(pg.count_w.isVisibleTo(pg))
+        for w in (pg.master, pg.motion_w, pg.brightness_w):          # Cycle: no colours to edit
+            self.assertTrue(w.isVisibleTo(pg), w)
+
+    def test_brightness_is_the_drivers(self):
+        pg = self.open()
+        pick(pg.motion, lighting.SOLO)
+        self.settle_throttle()
+        pg._color_picked("#c86420")
+        self.settle_throttle()
+        pg.brightness.setValue(50)
+        self.settle_throttle()
+        self.assertEqual(self.mixer.get(L["brightness"]), 50)
+        self.assertEqual(self.last_leds("internal", 5), [(200, 100, 32)] * 5)   # not dimmed twice
+
+    def test_brightness_read_from_the_card(self):
+        self.mixer.external(L["brightness"], 30)
+        S.process()
+        pg = self.open()
+        pg.refresh()
+        self.assertEqual(pg.state["zones"]["internal"]["brightness"], 30)
+        self.assertEqual(pg.brightness.value(), 30)
+
+    def test_master(self):
+        pg = self.open()
+        pg.master.setChecked(False)
+        self.settle_throttle()
+        self.assertIn((L["master"], False), self.mixer.writes)
+
+    def test_nothing_written_on_open_or_start(self):
+        self.ctx.lighting.resume()
+        pg = self.page(lighting.LightingPage)
+        pg.refresh()
+        S.process(lighting.WRITE_MS + 40)
+        self.assertEqual(self.mixer.writes, [])
+
+
+class Driver0151NoOptionTest(OursCase):
+    """Driver 0.15.1 without ae5_led=1: no LED controls, no page."""
+    leds = False
+
+    def test_hidden(self):
+        self.assertFalse(window.page_offered(lighting_entry(), self.ctx.card))
+        self.assertIn("ae5_led=1", lighting.NO_DRIVER_CONTROLS)
 
 
 class OursCountBelowRangeTest(OursCase):

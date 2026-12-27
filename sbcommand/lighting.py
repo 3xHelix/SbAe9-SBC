@@ -9,8 +9,8 @@ Two ways to the card, picked by its driver, behind the same small interface
                      ("External"). The card never animates by itself, as on
                      Windows: the app sends every frame. Motions run in
                      LightingEngine, owned by the app (ctx.lighting), so they
-                     keep going when the page is left. The driver's controls
-                     are PROVISIONAL (CONTROLS below).
+                     keep going when the page is left. Driver 0.15.1 has the
+                     card's 5 LEDs, opt-in (CONTROLS below); no strip yet.
   Ca0132Lighting     the kernel's ca0132 driver (newer kernels: "AE-5 LED
                      Strip" / "AE-5 LED Strip Count"): the strip only, static
                      colours. Each write briefly reprograms the card's audio
@@ -21,8 +21,9 @@ Two ways to the card, picked by its driver, behind the same small interface
 Nothing is written when the page opens or refreshes; the engine writes only
 while a motion runs, or after a change by the user.
 
-There is no brightness control on the card: brightness (and a colour's own
-alpha) is put in the R, G, B values before they're sent, on both drivers."""
+Brightness (and a colour's own alpha) is put in the R, G, B values before
+they're sent, except for the card's LEDs on a driver with LED Brightness,
+where the page's brightness is that control."""
 
 import copy
 import math
@@ -44,17 +45,21 @@ WRITE_MS = 100          # the page's writes, at most this often (both drivers)
 # computed from the wall clock, so it still runs at its speed.
 MIN_FRAME_MS = 50
 
-# Our driver's LED controls. PROVISIONAL: proposed to the driver, not
-# confirmed; every name the app uses is here and only here. The colours are
-# R, G, B per LED, LED0 first; the driver reorders them for the strip, whose
-# LEDs take G, R, B.
+# Our driver's LED controls; every name the app uses is here and only here.
+# Driver 0.15.1 (opt-in, its ae5_led=1 option; none without it): LED Switch,
+# AE-5 On-Card LEDs and LED Brightness. The colours are R, G, B per LED, LED0
+# first; LED0 is the card LED farthest from the bracket, LED4 the one next to
+# it. The others (a zone switch, the strip) are PROPOSED, not in a driver yet:
+# the strip's colours as R, G, B too (the driver reorders them for the strip,
+# whose LEDs take G, R, B).
 CONTROLS = {
-    "master": "LED Lighting Switch",                    # bool: all lighting
-    "internal_switch": "LED Internal Switch",           # bool: the card's own LEDs
-    "external_switch": "LED External Switch",           # bool: the strip on the header
-    "internal_colors": "LED Internal Colors",           # bytes: 5 LEDs x R,G,B
-    "external_colors": "LED External Colors",           # bytes: up to 100 LEDs x R,G,B
-    "external_count": "LED External Count",             # int: 1..100, default 10
+    "master": "LED Switch",                             # bool: all lighting (0.15.1)
+    "internal_colors": "AE-5 On-Card LEDs",             # bytes: 5 LEDs x R,G,B (0.15.1)
+    "brightness": "LED Brightness",                     # int: 0..100 % (0.15.1)
+    "internal_switch": "LED Internal Switch",           # proposed: the card's own LEDs
+    "external_switch": "LED External Switch",           # proposed: the strip on the header
+    "external_colors": "LED External Colors",           # proposed: up to 100 LEDs x R,G,B
+    "external_count": "LED External Count",             # proposed: int 1..100, default 10
 }
 
 INTERNAL, EXTERNAL = "internal", "external"
@@ -176,7 +181,8 @@ NO_CONTROLS = ("This kernel's ca0132 driver doesn't have the AE-5's LED strip co
                "newer kernels add them.")
 NO_BYTES = ("The kernel has the AE-5's LED strip controls, but this version of the app "
             "can't write them yet.")
-NO_DRIVER_CONTROLS = "Lighting needs a newer SbAe9-Drv; this one has no lighting controls yet."
+NO_DRIVER_CONTROLS = ("Lighting needs SbAe9-Drv 0.15.1 or newer, with its ae5_led=1 option; "
+                      "without it the driver leaves the LEDs alone.")
 HINT_OURS = ("Lighting on SbAe9-Drv (experimental). The app sends the motions to the card, "
              "so they run while the app runs.")
 HINT_CA0132 = ("Lighting for the AE-5's LED strip, through the kernel's ca0132 driver "
@@ -815,9 +821,19 @@ class OurDriverLighting:
         master = self.card.has(CONTROLS["master"])
         return {"master": master, "zones": zones if master else {}, "missing": NO_DRIVER_CONTROLS}
 
+    def driver_brightness(self, zone):
+        """The card's LEDs on a driver with LED Brightness: the page's
+        brightness is that control, not put in the colours."""
+        return zone == INTERNAL and self.card.has(CONTROLS["brightness"])
+
     def read(self, st, first=False):
-        """The switches and count from the card. Never writes (see fix_count)."""
+        """The switches, count and brightness from the card. Never writes
+        (see fix_count)."""
         st["on"] = bool(self.card.get(CONTROLS["master"], st["on"]))
+        if self.driver_brightness(INTERNAL):
+            b = self.card.get(CONTROLS["brightness"])
+            if isinstance(b, int):
+                st["zones"][INTERNAL]["brightness"] = max(0, min(b, 100))
         for zone in ZONES:
             z = st["zones"][zone]
             if self.has(zone, "switch"):
@@ -843,7 +859,7 @@ class OurDriverLighting:
     def engine_zone(self, zone, z):
         return {"motion": z["motion"], "speed": z["speed"], "direction": z["direction"],
                 "colors": list(z["colors"]), "n": self.count(z, zone),
-                "scale": z["brightness"]}
+                "scale": None if self.driver_brightness(zone) else z["brightness"]}
 
     def apply(self, st, zones):
         """Write the user's change: the master, and each zone's switch,
@@ -855,6 +871,8 @@ class OurDriverLighting:
                 self.card.set(ctl(zone, "switch"), bool(z["on"]))
             if zone == EXTERNAL and self.has(zone, "count"):
                 self.card.set(ctl(zone, "count"), int(z["count"]))
+            if self.driver_brightness(zone):
+                self.card.set(CONTROLS["brightness"], int(z["brightness"]))
             if st["on"] and z["on"] and self.card.has_bytes(ctl(zone, "colors")):
                 self.engine.show(zone, self.engine_zone(zone, z))
             else:

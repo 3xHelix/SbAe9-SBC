@@ -5,6 +5,11 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-5 Lighting on driver 0.15.1 (opt-in, its `ae5_led=1` option): the page
+  shows and drives the card's five LEDs through the driver's LED Switch,
+  AE-5 On-Card LEDs and LED Brightness (the page's brightness is the
+  driver's). No strip zone until the driver has one. Without the option the
+  page stays hidden and the driver leaves the LEDs alone.
 - AE-5 on driver 0.15.1: Creative's Multipurpose Input Select (Microphone,
   Line-In, Front Microphone for the PC case's front-panel mic), labelled
   Input, at the top of the Recording page and, as in Creative's app, in the
