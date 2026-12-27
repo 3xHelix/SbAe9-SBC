@@ -2207,6 +2207,9 @@ LINE_IN_TIP_PLAIN = ("The recording level in Line-In mode, -89 to +9 dB (far lef
                      "input is picked, it applies when you switch to Line-In. In Line-In, Mic "
                      "Gain stays at 0 dB and Voice Clarity leaves the recording alone.")
 LINE_IN_GAIN_NOTE = "Held at 0 dB in Line-In"
+LINE_IN_LEVEL_NOTE = ("The microphone's level: Line-In is picked, and it has its own level "
+                      "(Line-In level).")
+INPUT_SELECT_TIP = "Multipurpose Input Select"
 LINE_IN_VC_NOTE = ("Line-In is picked (Recording → Microphone): Voice Clarity and Voice Morph "
                    "leave it alone, and it records as is. They apply again to the microphones.")
 
@@ -3318,6 +3321,7 @@ class RecordingPage(Page):
         self.jack_sel = QComboBox()
         self.jack_sel.setMinimumWidth(150)
         self.jack_sel.activated.connect(self._pick_jack)
+        self._jack_on_top = False
         jr.addWidget(self.jack_sel)
         jr.addWidget(info_button(lambda: jack_tip(self.card.items(C.INPUT_SELECT))))
         jr.addStretch()
@@ -3469,6 +3473,16 @@ class RecordingPage(Page):
         self.jack_note.setText(text)
         self.jack_note.setVisible(bool(text))
 
+    def _jack_to_top(self):
+        """The AE-5: the input select (and Line-In's level) at the top of the page,
+        under the recording device, as it decides what the rest records."""
+        if self._jack_on_top:
+            return
+        self._jack_on_top = True
+        for i, w in enumerate((self.jack_row, self.jack_note, self.line_row)):
+            self.lay.removeWidget(w)
+            self.lay.insertWidget(1 + i, w)
+
     def _refresh_jack(self):
         has = self.card.has(C.INPUT_SELECT)
         self.jack_row.setVisible(has)
@@ -3480,6 +3494,9 @@ class RecordingPage(Page):
             self.jack_sel.clear()
             self.jack_sel.addItems(items)
         self.jack_lbl.setText(input_label(items))
+        if C.FRONT_MIC in items:
+            self.jack_sel.setToolTip(INPUT_SELECT_TIP)
+            self._jack_to_top()
         k = int(self.card.get(C.INPUT_SELECT, 0) or 0)
         self.jack_sel.setCurrentIndex(k)
         line = k < len(items) and items[k].lower().startswith("line")
@@ -3760,6 +3777,8 @@ class RecordingPage(Page):
         plain = C.line_in_plain(self.card)
         self.xlr.setEnabled(not plain)
         self.gain_note.setVisible(plain)
+        self.mic.setEnabled(not plain)      # the mic's level: Line-In has its own
+        self.mic.setToolTip(LINE_IN_LEVEL_NOTE if plain else "")
 
 
 # =====================================================================================
@@ -4192,6 +4211,7 @@ class MixerPage(Page):
                 self.input_sel.clear()
                 self.input_sel.addItems(items)
             self.input_sel.setCurrentIndex(int(self.card.get(C.INPUT_SELECT, 0) or 0))
+            self.input_sel.setToolTip(INPUT_SELECT_TIP if C.FRONT_MIC in items else "")
         has = self.card.has(C.LINE_IN)
         for w in (self.line_lbl, self.line_row):
             w.setVisible(has)
@@ -4205,6 +4225,8 @@ class MixerPage(Page):
         plain = C.line_in_plain(self.card)
         self.xlr.setEnabled(not plain)
         self.gain_note.setVisible(plain)
+        self.mic.setEnabled(not plain)
+        self.mic.setToolTip(LINE_IN_LEVEL_NOTE if plain else "")
 
     def refresh(self):
         n = self.ctx.pw.nodes

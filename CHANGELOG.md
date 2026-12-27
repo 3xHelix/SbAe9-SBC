@@ -6,10 +6,11 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 ## Unreleased
 
 - AE-5 on driver 0.15.1: Creative's Multipurpose Input Select (Microphone,
-  Line-In, Front Microphone for the PC case's front-panel mic) on the
-  Recording page and, as in Creative's app, the Mixer page's Recording
-  section, with Line-In's own level (Line-In Capture Volume). In Line-In,
-  Mic Gain shows as held at 0 dB, Voice Clarity says it leaves Line-In
+  Line-In, Front Microphone for the PC case's front-panel mic), labelled
+  Input, at the top of the Recording page and, as in Creative's app, in the
+  Mixer page's Recording section, with Line-In's own level (Line-In Capture
+  Volume). In Line-In, the mic's Level is dimmed, Mic Gain keeps its step
+  greyed and says it's held at 0 dB, Voice Clarity says it leaves Line-In
   alone, and Listen uses PipeWire (the card's mic monitor doesn't play
   Line-In). The Playback page shows the front-panel headphone jack's plug
   state. Driver 0.15.0 has none of these: nothing changes there. An input

@@ -94,6 +94,43 @@ class RecordingSelectTest(Ae5Case):
         self.assertIs(pages.jack_tip(["Microphone", "Line-In"]), pages.JACK_TIP)
 
 
+class JoesLayoutTest(Ae5Case):
+    """The answers to the six Line-In questions (2026-12-26)."""
+
+    def test_select_at_the_top(self):
+        pg = self.recording()
+        self.assertEqual(pg.lay.indexOf(pg.jack_row), 1)         # under the recording device
+        self.assertEqual(pg.lay.indexOf(pg.jack_note), 2)
+        self.assertEqual(pg.lay.indexOf(pg.line_row), 3)
+        pg.refresh()                                             # moved once
+        self.assertEqual(pg.lay.indexOf(pg.jack_row), 1)
+
+    def test_tooltip_names_creatives_control(self):
+        self.assertEqual(self.recording().jack_sel.toolTip(), "Multipurpose Input Select")
+        self.assertEqual(self.mixer_page().input_sel.toolTip(), "Multipurpose Input Select")
+
+    def test_mic_level_dimmed_in_line_in(self):
+        pg, mx = self.recording(), self.mixer_page()
+        self.assertTrue(pg.mic.isEnabled() and mx.mic.isEnabled())
+        self.pick("Line-In")
+        pg.refresh()
+        mx.refresh()
+        self.assertFalse(pg.mic.isEnabled())
+        self.assertFalse(mx.mic.isEnabled())
+        self.pick("Microphone")
+        pg.refresh()
+        self.assertTrue(pg.mic.isEnabled())
+
+    def test_greyed_gain_keeps_the_stored_step(self):
+        pg = self.recording()
+        self.mixer.external(C.MIC_GAIN, 2)
+        self.pick("Line-In")
+        pg.refresh()
+        self.assertFalse(pg.xlr.isEnabled())
+        self.assertTrue(pg.xlr.buttons["2"].isChecked())
+        self.assertEqual(pg.gain_note.text(), "Held at 0 dB in Line-In")
+
+
 class LineInTest(Ae5Case):
     def test_level_row(self):
         pg = self.recording()
