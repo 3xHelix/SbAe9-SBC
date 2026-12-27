@@ -11,7 +11,7 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.15.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.0).
+[SbAe9-Drv v0.15.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.1).
 It also runs the **Sound Blaster AE-7** and the **Sound BlasterX AE-5 / AE-5
 Plus** with the driver's experimental support for them (see
 [AE-7](#sound-blaster-ae-7-experimental) and
@@ -99,26 +99,32 @@ Driver 0.15.0 can run the AE-5 and the AE-5 Plus as an experimental,
 opt-in card. Turn it on with the driver's tool, then reboot:
 
 ```sh
-sudo ae9-ae5-enable
-ae9-ae5-enable --status    # which driver runs the card (no root needed)
+sudo ae-ae5-enable
+ae-ae5-enable --status     # which driver runs the card (no root needed)
 ```
+
+(On driver 0.15.0 the command is `ae9-ae5-enable`.)
 
 Until it's on, the app finds the AE-5 and says so, with the command. Once
 it's on, the app manages it like the AE-7: SBX, the EQ, Scout Mode, Direct
 Mode (stereo, 44.1 to 384 kHz, without 176.4 and 352.8), DSP mode (stereo
 and 5.1, 44.1 to 96 kHz), Headphone Gain, the DAC filter (three filters),
 Speaker Setup, optical out and its mirror, the mic, What U Hear,
-CrystalVoice, the card's mic monitor and the Encoder page. It has no head
-unit, optical in, native DSD or line-in.
+CrystalVoice, the card's mic monitor and the Encoder page. From driver
+0.15.1 it also has Creative's Input select (Microphone, Line-In, or the PC
+case's front-panel mic) with Line-In's own level, and the front-panel
+headphone jack's plug state. It has no head unit, optical in or native DSD.
 
-The **Lighting** page is ready, styled after Creative's: on/off, the
-built-in profiles and your own, every motion (Solo, Cycle, Wave, Pulsate,
-Mood, Aurora) with its speed and direction, brightness, and the LED strip's
-count. It shows once a driver release has the card's LED controls; 0.15.0
-doesn't yet.
+The **Lighting** page, styled after Creative's, runs the card's five LEDs
+on driver 0.15.1 loaded with its `ae5_led=1` option: on/off, the built-in
+profiles and your own, every motion (Solo, Cycle, Wave, Pulsate, Mood,
+Aurora) with its speed and direction, and brightness. Without the option
+the page stays hidden and the driver leaves the LEDs alone. The LED strip
+on the card's header waits for a driver that drives it.
 
-The app's AE-5 support is built from snapshots of an AE-5 Plus on the driver
-and hasn't been run on a real card yet; the original AE-5 is untested.
+The app's AE-5 support is built from snapshots of an AE-5 Plus on the driver;
+the headphone profiles have been checked by ear on a real AE-5 Plus. The
+original AE-5 is untested.
 Its controls follow the driver's experimental support and may change in
 later driver releases.
 
@@ -342,6 +348,7 @@ which work with every driver so far. The app shows whichever one is installed.
 | On the AE-7, the optical mirror (the card's mix), Line-In's own level, the Noise Reduction strength | [0.14.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.1) |
 | On the AE-7, native DSD64 (experimental) | [0.14.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.2) |
 | The Sound BlasterX AE-5 / AE-5 Plus (experimental); on the AE-7, the mic monitor and Line Out Virtualization | [0.15.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.0) |
+| On the AE-5, the Input select (Line-In, the front-panel mic), the front-panel headphone jack, the card's LEDs (opt-in, `ae5_led=1`); the driver's commands named `ae-*` | [0.15.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.1) |
 
 </details>
 
@@ -415,7 +422,7 @@ ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
 python3 -m unittest discover -s tests
 ```
 
-About 800 tests, done in under a minute, no card needed. They run
+About 900 tests, done in under a minute, no card needed. They run
 against a fake AE-9 and a fake PipeWire with settings in a temp folder, so
 nothing touches your card, your PipeWire or `~/.config`.
 
