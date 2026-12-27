@@ -55,6 +55,7 @@ ALIASES = {
     MIC_GAIN: ("XLR Gain Capture Volume",),     # its name in drivers up to 0.9.2
     HU_PHONES: ("Head Unit Phones Plugged",),
     HU_MIC: ("Head Unit Line In Plugged",),
+    CARD_PHONES: ("Card Headphone Plugged",),   # the AE-5 from driver 0.15.1 (the AE-7 keeps the old)
 }
 OPTICAL_OUT = "Optical Out Playback Switch"   # newer drivers: optical plays what the main output plays
 # Driver 0.12.0: optical out is also its own playback device (hw:AE9,4). Its

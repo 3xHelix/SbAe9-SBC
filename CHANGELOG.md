@@ -20,8 +20,10 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   Line-In). The Playback page shows the front-panel headphone jack's plug
   state. Driver 0.15.0 has none of these: nothing changes there. An input
   change while something records is refused by the driver: the app says
-  to stop the recording first. (The AE-7's input select and Line-In level
-  are on the Mixer page too now.)
+  to stop the recording first. The card's headphone jack is read under
+  driver 0.15.1's new name for it (Card Headphone Plugged) as well as the
+  old one. (The AE-7's input select and Line-In level are on the Mixer page
+  too now.)
 - AE-5 / AE-7: texts give the card's own facts, not the AE-9's: the Audio
   Quality and Direct Mode notes list its rates; Direct Mode turned off
   during a 192 or 384 kHz stream says it stays on until that stream stops;

@@ -17,6 +17,9 @@ from sbcommand import card as C, pages
 from test_ae5 import AE5Case
 
 
+NEW_PHONES = "Card Headphone Plugged"       # the AE-5's card jack from driver 0.15.1
+
+
 class Ae5Case(AE5Case):
     version = "0.15.1-rc2"
 
@@ -240,13 +243,32 @@ class FrontPanelTest(Ae5Case):
         self.assertIn("Front panel: plugged in", pg.hp_sub.text())
 
     def test_front_plug_hint_on_speakers(self):
-        self.mixer.external(C.CARD_PHONES, False)
+        self.mixer.external(NEW_PHONES, False)
         self.mixer.external(C.FP_PHONES, True)
         self.mixer.external(C.OUTPUT, 0)
         S.process(20)
         pg = self.page(pages.PlaybackPage)
         pg.refresh()
         self.assertIn("front panel", pg.hp_hint.text.text())
+
+
+class CardPhonesNameTest(Ae5Case):
+    """Driver 0.15.1 renames the AE-5's card jack to "Card Headphone Plugged"
+    (0.15.0 and the AE-7: "Card Headphone Headset-out Plugged"): both work."""
+
+    def test_new_name(self):
+        card = self.ctx.card
+        self.assertFalse(self.mixer.has(C.CARD_PHONES))
+        self.assertTrue(card.has(C.CARD_PHONES))
+        self.mixer.external(NEW_PHONES, False)
+        S.process(20)
+        pg = self.page(pages.PlaybackPage)
+        pg.refresh()
+        self.assertIn("Headphone jack: nothing plugged in", pg.hp_sub.text())
+        self.mixer.external(NEW_PHONES, True)
+        S.process(20)
+        pg.refresh()
+        self.assertIn("Headphone jack: plugged in", pg.hp_sub.text())
 
 
 class Driver0150Test(AE5Case):
@@ -271,6 +293,8 @@ class Driver0150Test(AE5Case):
         play = self.page(pages.PlaybackPage)
         play.refresh()
         self.assertNotIn("Front panel", play.hp_sub.text())
+        self.assertTrue(self.mixer.has(C.CARD_PHONES))           # the old name, on 0.15.0
+        self.assertIn("Headphone jack:", play.hp_sub.text())
 
     def test_two_items_only(self):
         """A driver offering fewer items (no Front Microphone): only those show."""
