@@ -5,6 +5,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Tests use kit 0.9.0: the fake AE-5 now matches driver 0.15.1 (Input
+  select, Line-In, the front-panel plug and, opt-in, the card's LEDs), with
+  the 0.15.0 card kept for the older driver's tests.
 - AE-5 Lighting on driver 0.15.1 (opt-in, its `ae5_led=1` option): the page
   shows and drives the card's five LEDs through the driver's LED Switch,
   AE-5 On-Card LEDs and LED Brightness (the page's brightness is the

@@ -20,11 +20,12 @@ class AE5Case(S.AppTestCase):
     plus = True
     version = "0.14.1"     # the ae5-port builds' version string
     option = "1"           # ae5=1; None: a driver without the option
+    driver = "0.15.1"      # the kit's fake AE-5 (kit 0.9.0): "0.15.0" for the older card
 
     def setup_card(self):
         S.sound_cards(kt.AE5_PLUS_CARD if self.plus else kt.AE5_CARD)
-        S.MIXER_SPEC[0] = ae5.controls(self.plus)
-        S.PARAMS.update(ae5.card_info()["params"])
+        S.MIXER_SPEC[0] = ae5.controls(self.plus, driver=self.driver)
+        S.PARAMS.update(ae5.card_info(driver=self.driver)["params"])
         S.PARAMS["version"] = self.version
         if self.option is None:
             S.PARAMS.pop("ae5", None)
@@ -118,10 +119,19 @@ class LineOutVirtTest(AE5Case):
         self.assertFalse(pg.line_virt.isEnabled())
 
 
-class RecordingTest(AE5Case):
+class Recording0150Test(AE5Case):
+    driver = "0.15.0"
+
     def test_no_input_select(self):
         pg = self.page(pages.RecordingPage)
         self.assertTrue(pg.jack_row.isHidden())
+
+
+class RecordingTest(AE5Case):
+    def test_input_select_on_0151(self):
+        pg = self.page(pages.RecordingPage)
+        pg.refresh()
+        self.assertFalse(pg.jack_row.isHidden())
 
     def test_no_optical_in(self):
         pg = self.page(pages.RecordingPage)

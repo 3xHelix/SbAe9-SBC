@@ -416,11 +416,14 @@ class ControlsTest(unittest.TestCase):
 class OursCase(NoEngineTimer, OurAE5Case):
     skip = ("brightness",)  # led_specs() keys the driver doesn't have
     leds = True             # False: none of the LED controls
+    kit_leds = False        # True: the kit's 0.15.1 card with ae5_led=1 (its own LED controls)
     stored = None
 
     def setup_card(self):
         super().setup_card()
-        if self.leds:
+        if self.kit_leds:
+            S.MIXER_SPEC[0] = ae5.controls(self.plus, led=True)
+        elif self.leds:
             S.MIXER_SPEC[0] = ae5.controls(self.plus) + led_specs(self.skip)
         if self.stored is not None:
             st = config.Settings()
@@ -819,8 +822,8 @@ class OursNoWriteTest(OursCase):
 
 class Driver0151Case(OursCase):
     """Driver 0.15.1 with ae5_led=1: LED Switch, AE-5 On-Card LEDs and LED
-    Brightness; no zone switch and no strip."""
-    skip = ("internal_switch", "external_switch", "external_colors", "external_count")
+    Brightness; no zone switch and no strip: the kit's fake card (kit 0.9.0)."""
+    kit_leds = True
 
 
 class Driver0151Test(Driver0151Case):

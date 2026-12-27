@@ -275,6 +275,7 @@ class Driver0150Test(AE5Case):
     """Driver 0.15.0 (the kit's ae5 fixture): no select, Line-In level or
     front-panel plug: nothing of them shows, nothing breaks."""
     version = "0.15.0"
+    driver = "0.15.0"
 
     def test_hidden(self):
         card = self.ctx.card
