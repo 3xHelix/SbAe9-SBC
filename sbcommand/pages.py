@@ -745,9 +745,10 @@ class PlaybackPage(Page):
 
         left.addSpacing(6)
         dm = QHBoxLayout()
+        direct_more = (("" if C.restarts_stream_on_direct() else DIRECT_PAUSE_TIP)
+                       + (DIRECT_LEVEL_TIP if C.dsp_full_level() else ""))
         self.direct_head = (label("Direct Mode", "sectionTitle"),
-                            info_button(DIRECT_TIP + ("" if C.restarts_stream_on_direct() else DIRECT_PAUSE_TIP)
-                                        + (DIRECT_LEVEL_TIP if C.dsp_full_level() else "")))
+                            info_button(lambda: direct_tip() + direct_more))
         dm.addWidget(self.direct_head[0])
         dm.addWidget(self.direct_head[1])
         dm.addStretch()
@@ -889,19 +890,7 @@ class PlaybackPage(Page):
         qh = QHBoxLayout()
         qh.addWidget(label("Audio Quality", "sectionTitle"))
         qh.addStretch()
-        self.quality_info = info_button(
-            "The sample rate PipeWire runs the card at, and the bit depth the card plays.\n\n"
-            "Automatic follows what's playing. A fixed rate resamples everything to it.\n\n"
-            "Direct Mode plays up to 384 kHz in stereo (44.1 and 88.2 kHz with driver "
-            "0.9.4+, 176.4 kHz with 0.9.7+) and up to 192 kHz on a 5.1 stream. With "
-            "Direct Mode off the DSP runs at 48 or 96 kHz (48 kHz only before driver "
-            "0.9.4). A rate the card can't play right now moves to the nearest one it can, "
-            "and your pick comes back when it can. 176.4 kHz and up also use a bigger "
-            "buffer (PipeWire quantum), so they don't crackle.\n\n"
-            "The bit depth applies when the card is opened; the app reopens it for you "
-            "(a short gap).\n\n"
-            "The rate is PipeWire's global clock (written to "
-            "~/.config/pipewire/pipewire.conf.d/90-sbae9-sbc-rates.conf).")
+        self.quality_info = info_button(quality_tip)
         qh.addWidget(self.quality_info)
         ql.addLayout(qh)
         qrow = QHBoxLayout()
@@ -1048,6 +1037,10 @@ class PlaybackPage(Page):
             dsp = C.board_rates("dsp_rates")
             note = (f"DSP mode runs at {khz_span(dsp)} kHz." if dsp
                     else "DSP mode runs at 48 or 96 kHz." if C.dsp_96k() else "DSP mode runs at 48 kHz.")
+            live = pipewire.card_stream() if dsp and C.model().key in C.DIRECT_UNTIL_STOP else None
+            if live and live[0] > max(dsp):
+                note = (f"Still in Direct Mode at {live[0] / 1000:g} kHz until this stream "
+                        f"stops; then DSP mode, at {khz_span(dsp)} kHz.")
         elif n.stream_layout() == "surround":
             note = f"5.1 plays at {'/'.join(f'{r / 1000:g}' for r in ctx.rate_set())} kHz"
             stereo = [r for r in offered if r not in ctx.rate_set()]
@@ -1165,7 +1158,7 @@ class PlaybackPage(Page):
         stream_txt = "5.1 Stream" if layout == "surround" else "Stereo Stream" if layout else ""
         self.spk_sub.setText(" · ".join(x for x in (
             SPEAKER_TEXT.get(shown, shown), stream_txt) if x))
-        self.spk_sub.setToolTip(SPEAKER_JACKS.get(shown, ""))
+        self.spk_sub.setToolTip((SPEAKER_JACKS if C.is_ae9() else CARD_SPEAKER_JACKS).get(shown, ""))
         self.diagram.set_state(mode="headphones" if out == 1 else "speakers", config=shown)
         self.diagram.clickable = set(self.test_channels())
         what = "says each speaker's name" if pipewire.voices_available() else "plays a tone on each speaker"
@@ -1274,7 +1267,7 @@ class PlaybackPage(Page):
             note = (note + "\n" if note else "") + (
                 f"{items[k]}: its file is missing, so the profile stays off.")
         if C.untested(C.HP_PROFILE):
-            note = (note + "\n" if note else "") + C.for_card(
+            note = (note + "\n" if note else "") + (
                 "Experimental: headphone profiles haven't been tested on the AE-9 yet.")
         self.hp_prof_note.setText(note)
         self.hp_prof_note.setVisible(bool(note))
@@ -1672,6 +1665,58 @@ PASSTHROUGH_TIP = (
     "sends PCM.\n\n"
     "If it's ever left on, normal audio comes out of the receiver as noise or silence: "
     "\"Back to PCM\" clears it.")
+QUALITY_TIP = (
+    "The sample rate PipeWire runs the card at, and the bit depth the card plays.\n\n"
+    "Automatic follows what's playing. A fixed rate resamples everything to it.\n\n"
+    "Direct Mode plays up to 384 kHz in stereo (44.1 and 88.2 kHz with driver "
+    "0.9.4+, 176.4 kHz with 0.9.7+) and up to 192 kHz on a 5.1 stream. With "
+    "Direct Mode off the DSP runs at 48 or 96 kHz (48 kHz only before driver "
+    "0.9.4). A rate the card can't play right now moves to the nearest one it can, "
+    "and your pick comes back when it can. 176.4 kHz and up also use a bigger "
+    "buffer (PipeWire quantum), so they don't crackle.\n\n"
+    "The bit depth applies when the card is opened; the app reopens it for you "
+    "(a short gap).\n\n"
+    "The rate is PipeWire's global clock (written to "
+    "~/.config/pipewire/pipewire.conf.d/90-sbae9-sbc-rates.conf).")
+
+
+def khz_list(rates):
+    """Rates as kHz text, each named: "44.1/48/88.2/96"."""
+    return "/".join(f"{r / 1000:g}" for r in sorted(rates))
+
+
+def quality_tip():
+    """QUALITY_TIP, or for a card with its own rate lists (AE-7, AE-5) one
+    worded from them."""
+    direct, dsp = C.board_rates("direct_rates"), C.board_rates("dsp_rates")
+    if not direct or not dsp:
+        return QUALITY_TIP
+    big = [r for r in direct if r >= 176400]
+    return ("The sample rate PipeWire runs the card at, and the bit depth the card plays.\n\n"
+            "Automatic follows what's playing. A fixed rate resamples everything to it.\n\n"
+            f"Direct Mode plays {khz_list(direct)} kHz, in stereo. With Direct Mode off the "
+            f"DSP runs at {khz_list(dsp)} kHz. A rate the card can't play right now moves "
+            "to the nearest one it can, and your pick comes back when it can."
+            + (f" {khz_list(big)} kHz also use a bigger buffer (PipeWire quantum), so they "
+               "don't crackle." if big else "")
+            + "\n\nThe bit depth applies when the card is opened; the app reopens it for "
+            "you (a short gap).\n\n"
+            "The rate is PipeWire's global clock (written to "
+            "~/.config/pipewire/pipewire.conf.d/90-sbae9-sbc-rates.conf).")
+
+
+def direct_tip():
+    """DIRECT_TIP, or worded from the card's own DSP rates (AE-7, AE-5)."""
+    dsp = C.board_rates("dsp_rates")
+    if not dsp:
+        return DIRECT_TIP
+    return ("Direct Mode sends audio straight to the DAC at the stream's own sample rate "
+            f"(up to {max(C.board_rates('direct_rates') or dsp) / 1000:g} kHz), bypassing "
+            "the DSP. SBX effects and the EQ are not heard.\n\n"
+            f"With Direct Mode off, audio goes through the Sound Core3D DSP at "
+            f"{khz_list(dsp)} kHz, so SBX, the EQ and Scout Mode work.")
+
+
 DIRECT_TIP = ("Direct Mode sends audio straight to the ESS DAC at the stream's own sample rate "
               "(up to 384 kHz), bypassing the DSP. SBX effects and the EQ are not heard.\n\n"
               "With Direct Mode off, audio goes through the Sound Core3D DSP at 48 or 96 kHz "
@@ -1708,7 +1753,8 @@ def optical_tip():
         "Optical (S/PDIF) out is an output of its own, \"AE-9 Optical Out\": apps that play "
         f"there get the jack, 44.1–{optical_top_khz()} kHz, 16 or 24-bit stereo, bit for bit, "
         "without the DSP. Set the level on your receiver.\n\n"
-        + ("From driver 0.14.1 a mirror switch (off by default) has optical play the card's "
+        + (f"From driver {'0.15.0' if C.model().key == 'ae5' else '0.14.1'} a mirror switch "
+           "(off by default) has optical play the card's "
            "mix while no app plays to it, as Creative's \"Play stereo mix to digital output\" "
            "does: SBX and the EQ are on it with Direct Mode off (what it carries in Direct Mode "
            "isn't known yet). " + MIRROR_MIX_NOTE + "\n\n"
@@ -2299,6 +2345,14 @@ BASS_REDIRECT_TIP = (
     "speakers keep their bass down to 80 Hz, Desktop speakers hand it over below 120 Hz. "
     "Custom picks any frequency from 50 to 200 Hz.\n\n"
     "Subwoofer boost turns up the redirected bass (Creative's subwoofer boost, on or off).")
+# the same on a card without the AE-9's RCA out (AE-7, AE-5): its 3.5 mm jacks
+CARD_SPEAKER_JACKS = {
+    "2.0": "The card's Front out",
+    "2.1": "The card's Front out",
+    "4.0": "The card's Front and Rear outs",
+    "4.1": "The card's Front, C/Sub and Rear outs",
+    "5.1": "The card's Front, C/Sub and Rear outs",
+}
 CALIBRATION_TIP = (
     "Level raises or lowers one speaker, from -12 to +12 dB, to even out a setup where "
     "some speakers are louder than others.\n\n"
@@ -2389,7 +2443,7 @@ class SpeakerSetup(QWidget):
         # calibration
         bl.addSpacing(8)
         h = QHBoxLayout()
-        self.cal_head = (label("Speaker Calibration", "sectionTitle"), info_button(CALIBRATION_TIP))
+        self.cal_head = (label("Speaker Calibration", "sectionTitle"), info_button(self._calibration_tip))
         for w in self.cal_head:
             h.addWidget(w)
         h.addStretch()
@@ -2442,6 +2496,17 @@ class SpeakerSetup(QWidget):
         lay.addWidget(self.missing)
         lay.addStretch()
         self.refresh()
+
+    def _calibration_tip(self):
+        """CALIBRATION_TIP, with the levels' range when they only cut (AE-7, AE-5)."""
+        card = self.card
+        rows = [r for ch, r in getattr(self, "rows", {}).items() if card.has(C.speaker_level(ch))]
+        if not rows or max(r[1].maximum() for r in rows) > 0:
+            return CALIBRATION_TIP
+        low = min(r[1].minimum() for r in rows)
+        return CALIBRATION_TIP.replace(
+            "Level raises or lowers one speaker, from -12 to +12 dB,",
+            f"Level lowers one speaker, from {low:g} to 0 dB (it only cuts),")
 
     @staticmethod
     def _delay_text(cm):
@@ -4416,7 +4481,8 @@ class SettingsPage(Page):
             "5.1 rates: " + "/".join(f"{r / 1000:g}" for r in pipewire.playable_now(True, True)) + " kHz"
             " · DSP mode: " + "/".join(f"{r / 1000:g}" for r in pipewire.playable_now(False, False)) + " kHz",
             "Driver options: " + (" · ".join(
-                f"{p}={C.module_param(p)}" for p in DEVICE_PARAMS if C.module_param(p) is not None)
+                f"{p}={C.module_param(p)}" for p in DEVICE_PARAMS if C.module_param(p) is not None
+                and not (p == "pcm_bits" and len(C.feature("formats") or ()) == 1))
                 or "none"),
             f"PipeWire sink: {n.sink['name'] if n.sink else '—'}",
             f"PipeWire source: {n.source['name'] if n.source else '—'}",

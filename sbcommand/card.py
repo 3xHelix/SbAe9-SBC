@@ -1259,6 +1259,12 @@ def model():
     return b.model if b else ae9.MODELS["ae9"]
 
 
+# Cards whose Direct Mode, switched off while a stream plays above the DSP's
+# rates (192 / 384 kHz), stays on until that stream stops (the AE-7 and the
+# AE-5 share that code: from SBAE9)
+DIRECT_UNTIL_STOP = {"ae7", "ae5"}
+
+
 def feature(name, default=None):
     """A profile feature of the managed card (see sbae9kit.boards: head_unit,
     optical_in, direct_51, dsd, hp_gain, optical_out_max, dac_filters, lighting,

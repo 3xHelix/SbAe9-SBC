@@ -5,6 +5,13 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-5 / AE-7: texts give the card's own facts, not the AE-9's: the Audio
+  Quality and Direct Mode notes list its rates; Direct Mode turned off
+  during a 192 or 384 kHz stream says it stays on until that stream stops;
+  the speaker layouts name the card's jacks (no RCA out); the speaker level
+  note says the levels only cut; Driver options leave out the bit depth
+  where the card has only one; the AE-5's optical mirror comes with driver
+  0.15.0.
 - Ready for driver 0.15.1's command names: the app finds and shows the
   driver's `ae-*` commands (`ae-reload`, `ae-hp-profile`, `ae-ae7-enable`, ...)
   when they're installed, else the `ae9-*` ones, so it works with every
