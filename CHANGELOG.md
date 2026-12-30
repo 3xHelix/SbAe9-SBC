@@ -3,6 +3,12 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- Tests use kit 0.9.1: the fake cards follow the driver's rules more
+  closely (EQ presets set their bands, Scout Mode saves and restores,
+  read-only controls refuse writes, events only on a change).
+
 ## 0.32.0 (2026-12-27)
 
 - Tests use kit 0.9.0: the fake AE-5 now matches driver 0.15.1 (Input
