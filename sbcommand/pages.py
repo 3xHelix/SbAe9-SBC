@@ -1769,9 +1769,12 @@ def optical_tip():
            if C.live_has(C.OPTICAL_MIRROR) else
            "With driver 0.14.0 it doesn't copy the main output: optical is quiet unless an app "
            "plays to it (or \"Main output with effects\" is picked below).\n\n")
-        + "AE-9 Optical Out is silent while Direct Mode plays 44.1 or 88.2 kHz: the card's "
-        "optical transmitter feeds its DAC then"
-        + (" (the mirror plays on)." if C.live_has(C.OPTICAL_MIRROR) else "."))
+        + ("AE-9 Optical Out is silent while Direct Mode plays 44.1 or 88.2 kHz: the card's "
+           "optical transmitter feeds its DAC then"
+           + (" (the mirror plays on)." if C.live_has(C.OPTICAL_MIRROR) else ".")
+           if C.optical_holds_in_direct() else
+           "From driver 0.15.2 AE-9 Optical Out keeps playing while Direct Mode plays 44.1 "
+           "or 88.2 kHz."))
 
 
 SURROUND_CFGS = ("4.0", "4.1", "5.1")

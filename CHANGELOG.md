@@ -5,6 +5,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-7 on driver 0.15.2: optical out keeps playing while Direct Mode plays
+  44.1 or 88.2 kHz, so the app no longer says it's silent then (older
+  drivers, and the AE-5, still hold it silent).
 - Tests use kit 0.9.1: the fake cards follow the driver's rules more
   closely (EQ presets set their bands, Scout Mode saves and restores,
   read-only controls refuse writes, events only on a change).

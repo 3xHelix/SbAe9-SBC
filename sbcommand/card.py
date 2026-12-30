@@ -1394,11 +1394,26 @@ def volume_tip(db=None):
 # Rates at which a card holds optical silent while Direct Mode plays: the
 # AE-7's S/PDIF transmitter feeds its DAC then (driver 0.14). Not the AE-9.
 OPTICAL_SILENT_DIRECT = {"ae7": (44100, 88200), "ae5": (44100, 88200)}   # AE-5: by its design, unmeasured
+# The driver from which a card's optical keeps playing then: the AE-7 from
+# 0.15.2 (only native DSD64 still holds it, a reason of its own). The AE-5
+# keeps the hold.
+OPTICAL_HOLD_ENDS = {"ae7": (0, 15, 2)}
+
+
+def optical_holds_in_direct():
+    """This card's optical goes silent while Direct Mode plays 44.1 / 88.2 kHz
+    (OPTICAL_SILENT_DIRECT), on its loaded driver (OPTICAL_HOLD_ENDS)."""
+    key = model().key
+    if key not in OPTICAL_SILENT_DIRECT:
+        return False
+    ends = OPTICAL_HOLD_ENDS.get(key)
+    return not (ends and driver_at_least(*ends))
 
 
 def optical_silent_direct(rate):
     """Optical is silent on this card while Direct Mode plays at `rate`."""
-    return bool(rate) and rate in OPTICAL_SILENT_DIRECT.get(model().key, ())
+    return (bool(rate) and rate in OPTICAL_SILENT_DIRECT.get(model().key, ())
+            and optical_holds_in_direct())
 
 
 def has_encoder():
