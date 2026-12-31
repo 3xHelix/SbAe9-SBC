@@ -3,7 +3,7 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.32.1 (2026-12-30)
 
 - AE-7 on driver 0.15.2: optical out keeps playing while Direct Mode plays
   44.1 or 88.2 kHz, so the app no longer says it's silent then (older

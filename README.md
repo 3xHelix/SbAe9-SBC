@@ -11,7 +11,7 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.15.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.1).
+[SbAe9-Drv v0.15.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.2).
 It also runs the **Sound Blaster AE-7** and the **Sound BlasterX AE-5 / AE-5
 Plus** with the driver's experimental support for them (see
 [AE-7](#sound-blaster-ae-7-experimental) and
@@ -349,6 +349,7 @@ which work with every driver so far. The app shows whichever one is installed.
 | On the AE-7, native DSD64 (experimental) | [0.14.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.2) |
 | The Sound BlasterX AE-5 / AE-5 Plus (experimental); on the AE-7, the mic monitor and Line Out Virtualization | [0.15.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.0) |
 | On the AE-5, the Input select (Line-In, the front-panel mic), the front-panel headphone jack, the card's LEDs (opt-in, `ae5_led=1`); the driver's commands named `ae-*` | [0.15.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.1) |
+| On the AE-7, optical out plays on while Direct Mode plays 44.1 or 88.2 kHz | [0.15.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.2) |
 
 </details>
 
