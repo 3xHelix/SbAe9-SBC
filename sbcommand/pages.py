@@ -712,8 +712,9 @@ class PlaybackPage(Page):
         self.hp_make.clicked.connect(self._make_hp_profile)
         pr.addWidget(self.hp_make, 1, 1, Qt.AlignLeft)
         pr.setColumnStretch(3, 1)
+        # its note and the virtualization's are shown together, in hp_note
         self.hp_prof_note = label("", "hint", wrap=True)
-        pr.addWidget(self.hp_prof_note, 2, 0, 1, 4)
+        self.hp_prof_note.setVisible(False)
         g.addWidget(self.hp_prof_row, 3, 2, 1, 3)
         self.hp_prof_row.setVisible(False)
         self._hp_sig = None
@@ -736,9 +737,14 @@ class PlaybackPage(Page):
         vr.addWidget(self.line_virt_parts[2], 1, 2)
         vr.setColumnStretch(3, 1)
         self.virt_note = label("", "hint", wrap=True)
-        vr.addWidget(self.virt_note, 2, 0, 1, 4)
+        self.virt_note.setVisible(False)
         g.addWidget(self.virt_row, 4, 2, 1, 3)
         self.virt_row.setVisible(False)
+        # one note for the section: only what's wrong (a missing file, the
+        # encoder, the rate, ...); why a control is greyed is its tooltip
+        self.hp_note = label("", "hint", wrap=True)
+        self.hp_note.setVisible(False)
+        g.addWidget(self.hp_note, 5, 2, 1, 3)
         self.hp_sub.setText(hp_where())
         self.hp_sub.setToolTip(headphones_tip())
         left.addWidget(w)
@@ -1152,6 +1158,7 @@ class PlaybackPage(Page):
             self.hp_auto.setCheckedSilently(bool(self.card.get(C.HU_AUTO)))
         self._refresh_hp_profile(out)
         self._refresh_virt(out)
+        self._show_hp_note()
         cfg = self.card.get_item(C.SPEAKER_CFG) or "2.1"
         if self.spk_cfg.count() != len(self.card.items(C.SPEAKER_CFG)):
             self.spk_cfg.clear()
@@ -1215,10 +1222,16 @@ class PlaybackPage(Page):
         self._hp_hint_off = True
         self.hp_hint.hide()
 
+    def _show_hp_note(self):
+        note = "\n".join(t for t in (self.hp_prof_note.text(), self.virt_note.text()) if t)
+        self.hp_note.setText(note)
+        self.hp_note.setVisible(bool(note))
+
     def _refresh_hp_profile(self, out):
         has = self.card.has(C.HP_PROFILE)
         self.hp_prof_row.setVisible(has)
         if not has:
+            self.hp_prof_note.setText("")
             return
         items = self.card.items(C.HP_PROFILE)
         k = self.card.get(C.HP_PROFILE, 0) or 0
@@ -1253,16 +1266,15 @@ class PlaybackPage(Page):
         curves = C.headphone_curves()
         direct = C.direct_on(self.card) or self.card.inactive(C.HP_PROFILE)
         self.hp_prof.setEnabled(bool(curves) and not direct)
+        self.hp_prof.setToolTip(HP_PROF_DIRECT if curves and direct else "")
         live = pipewire.card_stream()
         if not curves:
             note = C.tool_text("Needs Creative's headphone curves: run sudo ae9-get-firmware "
                                "AECMDMasterInstaller_3.4.92.00.exe (Creative's Sound Blaster "
                                "Command installer for the AE-9).")
         elif direct:
-            note = "Works with Direct Mode off."
-        elif k and out != 1:
-            note = "Acts when the output is Headphones."
-        elif k and live and live[0] != 48000:
+            note = ""                   # greyed: the tooltip says why
+        elif k and out == 1 and live and live[0] != 48000:
             note = f"Acts at 48 kHz; the card is playing at {live[0] / 1000:g} kHz now."
         else:
             note = ""
@@ -1278,7 +1290,6 @@ class PlaybackPage(Page):
             note = (note + "\n" if note else "") + (
                 "Experimental: headphone profiles haven't been tested on the AE-9 yet.")
         self.hp_prof_note.setText(note)
-        self.hp_prof_note.setVisible(bool(note))
 
     def _pick_hp_profile(self, row):
         i = self.hp_prof.itemData(row)
@@ -1321,6 +1332,7 @@ class PlaybackPage(Page):
         has = self.card.has(C.HP_VIRT) or self.card.has(C.LINE_VIRT)
         self.virt_row.setVisible(has)
         if not has:
+            self.virt_note.setText("")
             return
         direct = C.direct_on(self.card)
         hp_virt = bool(self.card.get(C.HP_VIRT, True))
@@ -1333,16 +1345,16 @@ class PlaybackPage(Page):
             self.hp_virt.setCheckedSilently(True)
             self.hp_virt.setEnabled(False)
         # (after a switch to another card: no tooltip, as before)
-        self.hp_virt.setToolTip(C.for_card(HP_VIRT_LOCKED) if locked else "")
+        self.hp_virt.setToolTip(C.for_card(HP_VIRT_LOCKED) if locked else
+                                VIRT_DIRECT if direct else "")
         self.line_virt.setEnabled(self.card.has(C.LINE_VIRT) and not direct)
+        self.line_virt.setToolTip(VIRT_DIRECT if direct else "")
         if not C.is_ae9():
             # a card without it (the AE-7): left out, not greyed
             for x in self.line_virt_parts:
                 x.setVisible(self.card.has(C.LINE_VIRT))
-        if direct:
-            note = "Direct Mode off only: they're done in the DSP."
-        elif out != 1:
-            note = "Act when the output is Headphones."
+        if direct or out != 1:
+            note = ""                   # greyed in Direct Mode (tooltip); on Speakers, nothing's wrong
         elif line:
             note = ("Playing from the line out (speakers), not the headphone jack: "
                     "the headphone jack is muted.")
@@ -1351,7 +1363,6 @@ class PlaybackPage(Page):
         if locked and not direct:
             note = (note + " " if note else "") + C.for_card(HP_VIRT_LOCKED)
         self.virt_note.setText(note)
-        self.virt_note.setVisible(bool(note))
         if out == 1 and line and not direct:
             self.hp_sub.setText("On Line Out")
 
@@ -2121,6 +2132,8 @@ DSD_HINT_AE7 = ("Experimental, driver 0.14.2+: Direct Mode, DSD64, stereo, for p
                 "volume. Asks for your password, and stays set after a reboot.")
 PHANTOM_TIP = ("48 V phantom power for the head unit's XLR/TRS jack, for condenser mics "
                "that need it. The head unit's own button switches it too.")
+HP_PROF_DIRECT = "Works with Direct Mode off: the profile is done in the DSP."
+VIRT_DIRECT = "Direct Mode off only: it's done in the DSP."
 FRONT_PANEL_TIP = ("\n\nFront panel: the headphone jack on your PC case's front panel, through "
                    "the card's front-panel header. It plays with Headphones picked, as the "
                    "card's own jack does; plugging it in doesn't switch the output.")

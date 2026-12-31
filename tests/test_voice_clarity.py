@@ -275,7 +275,8 @@ class VirtualizationTest(S.AppTestCase):
         pg = self.playback()
         self.assertTrue(pg.virt_row.isVisible())
         self.assertFalse(pg.hp_virt.isEnabled())
-        self.assertIn("Direct Mode off only", pg.virt_note.text())
+        self.assertIn("Direct Mode off only", pg.hp_virt.toolTip())  # the greyed switch says why
+        self.assertNotIn("Direct Mode", pg.hp_note.text())
 
     def test_switches(self):
         self.mixer.external(C.DIRECT, False)

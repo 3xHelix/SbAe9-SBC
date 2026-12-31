@@ -5,6 +5,11 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- Playback > Headphones is tidier: one note under the section, shown only
+  when something's wrong (a missing file, the encoder, the card's rate,
+  the line out muting the jack). The "acts on Headphones" and "Direct Mode
+  off" notes are gone: on Speakers nothing's wrong, and in Direct Mode the
+  greyed controls say why on hover.
 - Tests use kit 0.9.3 (the fake AE-9 from a real card on driver 0.15.2).
 
 ## 0.32.2 (2026-12-30)

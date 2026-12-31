@@ -76,13 +76,14 @@ class HeadphoneProfileTest(HeadphoneProfileCase):
         self.mixer.external(C.DIRECT, True)
         pg = self.playback()
         self.assertFalse(pg.hp_prof.isEnabled())
-        self.assertIn("Direct Mode off", pg.hp_prof_note.text())
+        self.assertIn("Direct Mode off", pg.hp_prof.toolTip())      # the greyed box says why
+        self.assertTrue(pg.hp_note.isHidden())
 
     def test_says_when_it_rests(self):
         self.add(value=3)
         self.mixer.external(C.OUTPUT, 0)
         pg = self.playback()
-        self.assertIn("Headphones", pg.hp_prof_note.text())
+        self.assertEqual(pg.hp_prof_note.text(), "")                # on Speakers: nothing's wrong
         self.mixer.external(C.OUTPUT, 1)
         S.PW.stream = (96000, 2)
         S.process(20)
@@ -223,3 +224,46 @@ class OlderDriverHeadphoneProfileTest(HeadphoneProfileCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeadphoneNoteTest(S.AppTestCase):
+    """Playback > Headphones: one note, only for what's wrong (2026-12-30)."""
+    live = True
+
+    def setUp(self):
+        super().setUp()
+        self._curves, self._file = C.headphone_curves, C.hp_file
+        C.headphone_curves, C.hp_file = (lambda: 11), (lambda key: "/x.bin")
+        self.addCleanup(setattr, C, "headphone_curves", self._curves)
+        self.addCleanup(setattr, C, "hp_file", self._file)
+
+    def playback(self):
+        pg = self.page(pages.PlaybackPage)
+        pg.show_tab(0)
+        pg.refresh()
+        return pg
+
+    def test_no_note_on_speakers_or_in_direct_mode(self):
+        self.mixer.external(C.HP_PROFILE, 1)
+        self.mixer.external(C.OUTPUT, 0)
+        pg = self.playback()
+        self.assertTrue(pg.hp_note.isHidden())
+        self.mixer.external(C.OUTPUT, 1)
+        self.mixer.external(C.DIRECT, True)
+        S.process(20)
+        pg.refresh()
+        self.assertTrue(pg.hp_note.isHidden())
+        self.assertIn("Direct Mode off", pg.hp_prof.toolTip())
+        self.assertIn("Direct Mode off", pg.line_virt.toolTip())
+
+    def test_one_note_under_the_section(self):
+        self.mixer.external(C.DIRECT, False)
+        self.mixer.external(C.OUTPUT, 1)
+        self.mixer.external(C.HP_PROFILE, 1)
+        self.mixer.external(C.LINE_VIRT, True)
+        S.PW.stream = (96000, 2)
+        pg = self.playback()
+        self.assertFalse(pg.hp_note.isHidden())
+        self.assertIn("48 kHz", pg.hp_note.text())
+        self.assertIn("headphone jack is muted", pg.hp_note.text())
+        self.assertTrue(pg.hp_prof_note.isHidden() and pg.virt_note.isHidden())
