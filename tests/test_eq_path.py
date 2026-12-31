@@ -137,5 +137,32 @@ class AE7EqPathTest(EqPathTest):
         self.assertFalse(self.ctx.card.eq_path)
 
 
+
+class EqPath0153Test(EqPathTest):
+    """Driver 0.15.3 marks no effect or EQ control inactive (a restore at
+    boot skipped them): the app applies the driver's rule itself, Direct
+    Mode off and (SBX on or Scout Mode off)."""
+
+    def state(self, **kw):
+        pg = super().state(**kw)
+        for name, c in self.mixer.controls.items():
+            if c.inactive:
+                self.mixer.set_inactive(name, False)
+        S.process(20)
+        pg.refresh()
+        return pg
+
+    def test_older_driver(self):
+        pass        # 0.13.1's rule: not a 0.15.3 card
+
+    def test_nothing_greyed(self):
+        self.state(scout=True)
+        self.assertFalse(self.ctx.card.inactive(C.EQ_ON))
+        self.assertFalse(self.ctx.card.eq_path)
+
+    def test_scout_with_sbx(self):
+        self.state(scout=True, sbx=True)
+        self.assertTrue(self.ctx.card.eq_path)
+
 if __name__ == "__main__":
     unittest.main()

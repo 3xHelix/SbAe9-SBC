@@ -29,6 +29,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 - AE-7: Speaker Setup and Line-In are no longer marked untested (both
   card-tested), and the README's AE-7 lists say what's been tested.
 - Equalizer: ready for driver 0.15.3, which no longer greys out the effect
+  and EQ controls (so they survive a reboot). With SBX off and Scout Mode
+  on, the page still says the EQ isn't heard.
 - Tests use kit 0.9.3 (the fake AE-9 from a real card on driver 0.15.2).
 
 ## 0.32.2 (2026-12-30)

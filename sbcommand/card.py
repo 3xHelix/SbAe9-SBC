@@ -1016,14 +1016,18 @@ class AE9(QObject):
     @property
     def eq_path(self):
         """True when the EQ is in the DSP's path (heard, if it's on). With SBX
-        on, as dsp_active. With SBX off, only where the driver leaves the EQ
-        controls active (the AE-9 from driver 0.14); older drivers and the
-        AE-7 mark them inactive there, and so does Scout Mode with SBX off."""
+        on, as dsp_active. With SBX off: drivers before 0.15.3 mark the EQ
+        controls inactive where it isn't heard (drivers before 0.14, the
+        AE-7 before 0.14, Scout Mode on). From 0.15.3 nothing is marked
+        inactive (so a restore at boot keeps them), and the driver's rule is
+        applied here: with SBX off, Scout Mode takes the EQ out."""
         if not self.present or self.is_direct():
             return False
         if self.get(SBX, False):
             return True
-        return self.has(EQ_ON) and not self.inactive(EQ_ON)
+        if self.inactive(EQ_ON):
+            return False
+        return self.has(EQ_ON) and not self.get(SCOUT, False)
 
     def eq_db(self):
         """[pre-gain, 31Hz .. 16kHz] in dB."""
