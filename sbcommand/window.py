@@ -296,6 +296,60 @@ class Context(QObject):
         if name in (None, True, False, C.DIRECT):
             self.apply_rate()
 
+    def reset_device(self):
+        """Settings > Reset: every setting the app manages back to the
+        driver's start-up value (C.DEVICE_DEFAULTS), the encoder and the
+        Listen loops off, the AE-5's LEDs dark. Kept: the output, the
+        volumes, Direct Mode, Head Unit Auto Switch and phantom power."""
+        if not self.card.present:
+            return
+        if self.settings["encoder"] != "off":
+            encoder.set_mode("off")
+            self.settings["encoder"] = "off"
+        for loop in (self.monitor, self.rca_monitor):
+            if loop.running:
+                loop.stop()
+        self.lighting.stop()
+        self.settings["lighting"] = {}
+        streams = {C.SPEAKER_CFG: self.set_speaker_cfg, C.BIT_DEPTH: self.set_bit_depth,
+                   C.CAP_BIT_DEPTH: self.set_capture_depth}
+        # Scout Mode off first (off, the driver puts back the Smart Volume and
+        # EQ it saved), the EQ preset before the bands (it copies its curve
+        # into them), the SBX and EQ switches last (with SBX off, drivers
+        # before 0.15.3 refuse the effects' writes)
+        first, last = (C.SCOUT, C.EQ_PRESET), (C.EQ_ON, C.SBX)
+        defaults = C.device_defaults()
+        order = ([n for n in first if n in defaults] + [n for n in defaults if n not in first + last]
+                 + [n for n in last if n in defaults])
+        for name in order:
+            value = defaults[name]
+            c = self.card.control(name)
+            if c is None:
+                continue
+            if isinstance(value, list):                  # the AE-5's LED colours: bytes
+                self.card.set_led_colors(name, [value[i:i + 3] for i in range(0, len(value), 3)])
+                continue
+            if isinstance(value, str):
+                if value in c.items:                     # the driver's item name
+                    value = list(c.items).index(value)
+                elif value in self.card.items(name):
+                    value = self.card.items(name).index(value)
+                else:
+                    continue                             # an older driver's list
+            if name in streams:
+                if value != self.card.get(name):
+                    streams[name](value)                 # through the applier: the stream rebuilds
+                continue
+            if name == C.INPUT_SELECT:
+                self.card.write(name, value)             # refused while recording: left as is
+                continue
+            self.card.set(name, value)
+        if self.card.has(C.SPEAKER_CFG):
+            self.set_stream_layout(False)                # the start-up configs are stereo
+        self.settings["active_profile"] = "Default"
+        self.settings["speaker_type"] = None
+        self.profile_changed.emit()
+
     def _remember_output_profile(self):
         if self.card.present:
             profiles.remember_output(self.settings, self.card.get_item(C.OUTPUT))

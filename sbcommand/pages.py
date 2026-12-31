@@ -4361,6 +4361,15 @@ def update_status(u):
     return f"You have the latest version ({__version__}). Last checked {when}."
 
 
+RESET_HINT = ("Puts every setting on the card back to how the driver starts it: SBX and the "
+              "EQ, Scout Mode, speaker setup, the DAC filter, bit depths, optical out, "
+              "headphone profile and gain, CrystalVoice and the mic monitor. Turns the "
+              "encoder and Listen off, and the AE-5's LEDs dark. Kept: the output, the "
+              "volumes and mic levels, Direct Mode, and your saved profiles and EQ presets.")
+RESET_ASK = ("Reset every setting on the card to the driver's start-up values?\n\n"
+             "The output, volumes, mic levels and Direct Mode stay as they are.")
+
+
 class SettingsPage(Page):
     title = "Settings"
 
@@ -4567,10 +4576,9 @@ class SettingsPage(Page):
         self.lay.addWidget(self.dsd_box)
 
         self.lay.addWidget(label("Reset to defaults", "sectionTitle"))
-        self.lay.addWidget(label("Puts SBX and the EQ back to the driver's defaults. Your saved "
-                                 "profiles and EQ presets stay.", "hint", wrap=True))
+        self.lay.addWidget(label(RESET_HINT, "hint", wrap=True))
         row = QHBoxLayout()
-        reset = QPushButton("Reset SBX and EQ to defaults")
+        reset = QPushButton("Reset the card to defaults")
         reset.clicked.connect(self._reset)
         row.addWidget(reset)
         mixer = QPushButton("Open alsamixer")
@@ -4681,14 +4689,9 @@ class SettingsPage(Page):
                                 f"alsamixer -c {self.card.card_index}")
 
     def _reset(self):
-        if QMessageBox.question(self, "Reset", "Reset all SBX effects and the EQ to the driver defaults?") \
-                != QMessageBox.Yes:
+        if QMessageBox.question(self, "Reset", RESET_ASK) != QMessageBox.Yes:
             return
-        self.card.set(C.SCOUT, False)
-        self.card.apply(profiles.BUILTIN[0])
-        self.card.set(C.EQ_ON, False)
-        self.ctx.settings["active_profile"] = "Default"
-        self.ctx.profile_changed.emit()
+        self.ctx.reset_device()
 
     def _editor(self, c):
         if c.type == 1:

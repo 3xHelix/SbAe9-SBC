@@ -21,6 +21,12 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   RPG, Real Time Strategy, and Adventure and Action.
 - Playback > Speaker Setup: a Bookshelf speaker type (80 Hz).
 - Settings > Reset now resets the whole card to the driver's start-up
+  values, not just SBX and the EQ: Scout Mode, speaker setup, the DAC
+  filter, bit depths, optical out, headphone profile and gain, CrystalVoice
+  and the mic monitor too. It turns the encoder and Listen off, and the
+  AE-5's LEDs dark. The output, the volumes and mic levels, Direct Mode,
+  Head Unit Auto Switch and phantom power stay as they are.
+- AE-7: Speaker Setup and Line-In are no longer marked untested (both
   card-tested), and the README's AE-7 lists say what's been tested.
 - Equalizer: ready for driver 0.15.3, which no longer greys out the effect
 - Tests use kit 0.9.3 (the fake AE-9 from a real card on driver 0.15.2).

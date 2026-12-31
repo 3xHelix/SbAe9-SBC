@@ -231,7 +231,7 @@ always runs the version you last installed, not a half-edited source folder.
 | **Scout Mode** | Creative's Scout Mode (footstep EQ with Smart Volume). |
 | **Encoder** | Send the card's mix over optical as AC-3 or DTS (experimental), encoded on your PC by your ffmpeg. |
 | **Mixer** | Output volume (the same as the head unit's knob), mute, per-channel levels, mic level. |
-| **Settings** | Palette, UI scale, Glass, title bar style, start at login, update checks. The **Device** tab shows driver info and every ALSA control. |
+| **Settings** | Palette, UI scale, Glass, title bar style, start at login, update checks. The **Device** tab shows driver info and every ALSA control, and resets the card to the driver's start-up settings. |
 
 ### Direct Mode, in short
 

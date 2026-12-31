@@ -1271,6 +1271,97 @@ def model():
 # AE-5 share that code: from SBAE9)
 DIRECT_UNTIL_STOP = {"ae7", "ae5"}
 
+# The driver's start-up value of each control Settings > Reset puts back
+# (driver 0.15.2). Left out: the output, the master volume, the mic and
+# line-in levels, Direct Mode (the AE-9 starts in it), Head Unit Auto
+# Switch and phantom power.
+DEVICE_DEFAULTS_ALL = {
+    "Capture Bit Depth": "24-bit",
+    "Optical Out Playback Switch": True,
+    "Optical Out Mirror Switch": False,
+    "Line Out Virtualization Switch": False,
+    "Headphone Virtualization Switch": True,
+    "SBX Switch": False,
+    "FX Surround Switch": True,
+    "FX Surround Volume": 67,
+    "FX Dialog Plus Switch": False,
+    "FX Dialog Plus Volume": 50,
+    "FX Smart Volume Switch": True,
+    "FX Smart Volume Volume": 74,
+    "FX Crystalizer Switch": True,
+    "FX Crystalizer Volume": 65,
+    "FX Bass Switch": False,
+    "FX Bass Volume": 50,
+    "FX Smart Volume Mode": "Normal",
+    "EQ Switch": False,
+    "EQ Preset": "Flat",
+    "EQ Pre-gain Volume": 12,
+    "EQ 31Hz Volume": 12,
+    "EQ 62Hz Volume": 12,
+    "EQ 125Hz Volume": 12,
+    "EQ 250Hz Volume": 12,
+    "EQ 500Hz Volume": 12,
+    "EQ 1kHz Volume": 12,
+    "EQ 2kHz Volume": 12,
+    "EQ 4kHz Volume": 12,
+    "EQ 8kHz Volume": 12,
+    "EQ 16kHz Volume": 12,
+    "Scout Mode Switch": False,
+    "Bass Redirect Crossover": 80,
+    "Bass Redirect Sub Boost Switch": False,
+    "Speaker Level Front L Volume": 0,
+    "Speaker Distance Front L": 0,
+    "Speaker Level Front R Volume": 0,
+    "Speaker Distance Front R": 0,
+    "Speaker Level Center Volume": 0,
+    "Speaker Distance Center": 0,
+    "Speaker Level Sub Volume": 0,
+    "Speaker Distance Sub": 0,
+    "Speaker Level Rear L Volume": 0,
+    "Speaker Distance Rear L": 0,
+    "Speaker Level Rear R Volume": 0,
+    "Speaker Distance Rear R": 0,
+    "Headphone Profile": "Off",
+    "Mic Monitor Playback Switch": False,
+    "Voice Clarity Capture Switch": False,
+    "Acoustic Echo Cancellation Capture Switch": False,
+    "Noise Reduction Capture Switch": False,
+    "Mic Smart Volume Capture Switch": False,
+    "Voice Morphing Capture Enum": "Neutral",
+    "Mic EQ Capture Enum": "Off",
+}
+DEVICE_DEFAULTS = {
+    "ae9": dict(DEVICE_DEFAULTS_ALL, **{
+        "PCM Bit Depth": "24-bit",
+        "Head Unit Display": True,
+        "DAC Filter": "Apodizing Fast Roll Off",
+        "Speaker Config": "2.1",
+        "Bass Redirect Switch": False,
+    }),
+    "ae7": dict(DEVICE_DEFAULTS_ALL, **{
+        "Headphone Gain": "Low",
+        "DAC Filter": "Fast Roll Off",
+        "Multipurpose Input Select": "Microphone",
+        "Speaker Config": "2.0",
+        "Bass Redirect Switch": True,
+    }),
+    "ae5": dict(DEVICE_DEFAULTS_ALL, **{
+        "Headphone Gain": "Low",
+        "DAC Filter": "Fast Roll Off",
+        "Multipurpose Input Select": "Microphone",
+        "AE-5 On-Card LEDs": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "LED Switch": True,
+        "LED Brightness": 100,
+        "Speaker Config": "2.0",
+        "Bass Redirect Switch": True,
+    }),
+}
+
+
+def device_defaults():
+    """The managed card's reset values ({} for a card not listed)."""
+    return DEVICE_DEFAULTS.get(model().key, {})
+
 
 def feature(name, default=None):
     """A profile feature of the managed card (see sbae9kit.boards: head_unit,
