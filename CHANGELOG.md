@@ -3,6 +3,10 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
+## Unreleased
+
+- Tests use kit 0.9.2 (a fake AE-7 from a real card on driver 0.15.1).
+
 ## 0.32.1 (2026-12-30)
 
 - AE-7 on driver 0.15.2: optical out keeps playing while Direct Mode plays
