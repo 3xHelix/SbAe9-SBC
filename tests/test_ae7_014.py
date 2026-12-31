@@ -73,7 +73,7 @@ class AE7SpeakerTest(AE9SpeakerTest, AE7Case):
 
     def check_note(self, note):
         self.assertIn("The AE-7's speaker levels only cut: 0 dB is the most.", note)
-        self.assertIn("speaker setup hasn't been tested on the AE-7", note)
+        self.assertNotIn("tested", note)       # card-tested on an AE-7 (driver docs, 2026-12-30)
 
     def test_no_write_on_range_change(self):
         self.add_speaker_setup(self.TOP)
@@ -215,7 +215,7 @@ class AE7JackTest(AE9JackTest, AE7Case):
         self.assertTrue(pg.jack_note.isHidden())
         pg._pick_jack(1)
         self.assertEqual(self.mixer.values[C.INPUT_SELECT], 1)
-        self.assertIn("Experimental: Line-In", pg.jack_note.text())     # 0.14.0: near-silence
+        self.assertNotIn("Experimental", pg.jack_note.text())   # Line-In card-tested on an AE-7
         self.mixer.external(C.INPUT_SELECT, 0)
         S.process(20)
         pg.refresh()

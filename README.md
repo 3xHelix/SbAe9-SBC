@@ -65,8 +65,8 @@ doesn't have:
   (making your own on a PC with only an AE-7 needs driver 0.13.1), the mic
   and What U Hear, CrystalVoice. From driver 0.14.0: Speaker Setup (bass
   redirect, crossover, and levels that only cut, -12 to 0 dB), optical out
-  as its own output (44.1 to 96 kHz; silent while Direct Mode plays 44.1 or
-  88.2 kHz), and the Microphone / Line-In choice for the combo jack. From
+  as its own output (44.1 to 96 kHz; until driver 0.15.2, silent while Direct
+  Mode plays 44.1 or 88.2 kHz), and the Microphone / Line-In choice for the combo jack. From
   driver 0.14.1: the optical mirror (on the AE-7 it plays the card's mix,
   after SBX and the EQ), Line-In's own level, the Noise Reduction strength,
   and speaker distances up to 200 cm.
@@ -74,13 +74,12 @@ doesn't have:
   0.14.0; there from 0.14.1), the encoder (so no Encoder page), native DSD (there, experimental, from driver
   0.14.2: Settings → Device), 176.4 kHz, a 24-bit
   playback choice (the AE-7 plays 32-bit). From driver 0.15.0 the card's
-  mic monitor and Line Out Virtualization are there too (not tested on an
-  AE-7 yet).
-- **Not tested yet:** in 5.1, the Rear jack and the center channel (the
-  front pair has been heard, and the subwoofer channel on the C/Sub jack
-  felt); Speaker Setup; optical out and its mirror beyond 44.1 and 48 kHz
-  (tested on one AE-7 with driver 0.14.1); Line-In, which recorded near-silence
-  in the one test with a real source. The app marks these.
+  mic monitor and Line Out Virtualization are there too.
+- **Tested on an AE-7:** 5.1 (each channel from the right jack, by ear),
+  Speaker Setup, Line-In (the same level as on Windows), the mic monitor and
+  Line Out Virtualization.
+- **Not tested yet:** optical out and its mirror beyond 44.1 and 48 kHz
+  (tested on one AE-7 with driver 0.14.1). The app marks this.
 
 The AE-7's controls and rates follow the driver's experimental support and
 may change in later driver releases. Thanks to

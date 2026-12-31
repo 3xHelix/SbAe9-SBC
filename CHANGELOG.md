@@ -10,6 +10,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   the line out muting the jack). The "acts on Headphones" and "Direct Mode
   off" notes are gone: on Speakers nothing's wrong, and in Direct Mode the
   greyed controls say why on hover.
+  card-tested), and the README's AE-7 lists say what's been tested.
+- Equalizer: ready for driver 0.15.3, which no longer greys out the effect
 - Tests use kit 0.9.3 (the fake AE-9 from a real card on driver 0.15.2).
 
 ## 0.32.2 (2026-12-30)
