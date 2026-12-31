@@ -99,7 +99,7 @@ BASS_SUB_BOOST = "Bass Redirect Sub Boost Switch"  # on/off (driver 0.10.1+)
 BASS_SUB_GAIN_OLD = "Bass Redirect Sub Gain Volume"
 SUB_BOOST_OLD_ON = 6
 SPEAKER_CHANNELS = ["Front L", "Front R", "Center", "Sub", "Rear L", "Rear R"]
-SPEAKER_TYPES = {"Tower": 80, "Desktop": 120}     # Windows sets the crossover from these
+SPEAKER_TYPES = {"Tower": 80, "Desktop": 120, "Bookshelf": 80}   # the crossover each type sets
 CM_DELAY_MS = 0.0293867                           # the driver's delay per cm (sound at 340.29 m/s)
 
 

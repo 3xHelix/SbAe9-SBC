@@ -508,6 +508,13 @@ ART = {
     "movie": (("#3a1218", "#8e2330", "#e6a15c"), "film"),
     "music": (("#3d1f5c", "#b14d9a", "#ffd0a6"), "music"),
     "night": (("#0b1030", "#2a2f7a", "#8fa0ff"), "moon"),
+    "concert": (("#3a1440", "#a8327a", "#ffb36b"), "music"),
+    "stadium": (("#10303a", "#2f7a6a", "#b8f0a0"), "volume"),
+    "fps": (("#2a1010", "#8a2a1a", "#ff9a5c"), "scout"),
+    "racing": (("#1a1a2a", "#5a3a8a", "#ff6a8a"), "direct"),
+    "rpg": (("#2a2010", "#7a5a1a", "#f0d080"), "star"),
+    "strategy": (("#102030", "#2a5a8a", "#9ad0ff"), "chip"),
+    "adventure": (("#20280f", "#6a7a1a", "#ffe08a"), "film"),
     "custom": (("#251a55", "#7a3fd1", "#e6a8ff"), "star"),
 }
 

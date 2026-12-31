@@ -24,7 +24,8 @@ experimental option, cards on the kernel's own ca0132 driver (see
 ## Highlights
 
 - **SBX effects and a 10-band EQ**: Surround, Crystalizer, Bass, Smart Volume
-  and Dialog+, with Creative's presets and profiles plus your own.
+  and Dialog+, with Creative's presets and profiles plus your own (export and
+  import too).
 - **Speakers and headphones**: 2.0 to 5.1 speaker setups, bass redirect,
   per-speaker level and distance, headphone profiles and Virtual 7.1.
 - **Sample rate and bit depth**: 44.1 to 384 kHz, 24 or 32-bit, and Direct
@@ -223,7 +224,7 @@ always runs the version you last installed, not a half-edited source folder.
 
 | Page | What you can do |
 |---|---|
-| **SBX Profile** | Turn SBX on or off; set Surround, Crystalizer, Bass, Smart Volume (Night / Normal / Loud) and Dialog+; pick a built-in profile or save your own. |
+| **SBX Profile** | Turn SBX on or off; set Surround, Crystalizer, Bass, Smart Volume (Night / Normal / Loud) and Dialog+; pick one of 12 built-in profiles or save your own; export and import them as .json; one profile for Speakers and Headphones, or one each. |
 | **Equalizer** | 10-band EQ with pre-gain, Creative's 20 presets, and your own saved curves. |
 | **Playback** | Speakers or headphones, speaker setup (2.0 to 5.1), Direct Mode, DAC filter, sample rate and bit depth, default device, and a spoken speaker test. Headphone Profile and Virtual 7.1.<br>**Speaker Setup** tab: bass redirect and each speaker's level and distance.<br>**Digital** tab: what optical out plays. |
 | **Recording** | Head unit mic: level, gain, phantom power (48V), live meter, mute, listen-to-mic, sample rate.<br>**Voice Clarity** tab: echo cancellation, noise reduction, Mic EQ, Voice Morph.<br>**Other Input** tab: optical in, What U Hear, rear RCA input. |

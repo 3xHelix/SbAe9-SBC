@@ -2,6 +2,7 @@
 """The app's pages, one per sidebar entry."""
 
 import errno
+import json
 import os
 import re
 import shutil
@@ -11,7 +12,7 @@ import time
 
 from PySide6.QtCore import QEvent, QObject, QProcess, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
                                QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
                                QRadioButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTableWidget,
@@ -243,6 +244,15 @@ class SbxPage(Page):
         self.menu.addSeparator()
         self.act_rename = self.menu.addAction("Rename…", self.rename)
         self.act_delete = self.menu.addAction("Delete", self.delete)
+        self.menu.addSeparator()
+        self.menu.addAction("Export…", self.export)
+        self.menu.addAction("Import…", self.import_)
+        self.menu.addSeparator()
+        self.act_lock = self.menu.addAction("Same profile for Speakers and Headphones")
+        self.act_lock.setCheckable(True)
+        self.act_lock.setToolTip("Off: Speakers and Headphones each keep the profile last picked there")
+        self.act_lock.toggled.connect(self._set_lock)
+        self.menu.setToolTipsVisible(True)
         dots.setMenu(self.menu)
         self.header("SBX Profile", self.sbx, [self.combo, plus, dots, self.modified])
 
@@ -364,9 +374,53 @@ class SbxPage(Page):
             self.ctx.profile_changed.emit()
             self.refresh(force=True)
 
+    def export(self):
+        p = self._active()
+        if not p:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export profile",
+                                              os.path.join(os.path.expanduser("~"), p["name"] + ".json"),
+                                              "SBX profile (*.json)")
+        if not path:
+            return
+        try:
+            with open(path, "w") as f:
+                json.dump(profiles.export_data([p]), f, indent=1)
+        except OSError as e:
+            QMessageBox.warning(self, "Export profile", f"Couldn't write the file: {e.strerror}")
+
+    def import_(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import profiles", os.path.expanduser("~"),
+                                              "SBX profile (*.json)")
+        if not path:
+            return
+        try:
+            if os.path.getsize(path) > profiles.FILE_MAX:
+                raise ValueError("the file is too big for a profile")
+            with open(path) as f:
+                profs = profiles.parse_file(json.load(f))
+        except (OSError, ValueError) as e:      # JSONDecodeError is a ValueError
+            why = e.strerror if isinstance(e, OSError) else str(e)
+            QMessageBox.warning(self, "Import profiles", f"Couldn't import it: {why}.")
+            return
+        names = profiles.import_profiles(self.ctx.settings, profs)
+        self.refresh(force=True)
+        QMessageBox.information(self, "Import profiles",
+                                "Added " + ", ".join(f"“{n}”" for n in names) + ". Pick one to use it.")
+
+    def _set_lock(self, on):
+        s = self.ctx.settings
+        s["profile_lock"] = on
+        if not on:
+            s["output_profiles"] = {}
+            profiles.remember_output(s, self.card.get_item(C.OUTPUT))
+
     # --- state -----------------------------------------------------------------
     def refresh(self, force=False):
         s = self.ctx.settings
+        self.act_lock.blockSignals(True)
+        self.act_lock.setChecked(bool(s["profile_lock"]))
+        self.act_lock.blockSignals(False)
         all_p = profiles.all_profiles(s)
         names = [p["name"] for p in all_p]
         active = s["active_profile"] if s["active_profile"] in names else "Default"
@@ -2403,8 +2457,8 @@ BASS_REDIRECT_TIP = (
     "Bass Redirect sends the low end of every speaker to the subwoofer, below the "
     "crossover frequency. It's meant for x.1 setups: on speakers without a sub it just "
     "thins the sound.\n\n"
-    "Speaker Type sets the crossover as Sound Blaster Command does on Windows: Tower "
-    "speakers keep their bass down to 80 Hz, Desktop speakers hand it over below 120 Hz. "
+    "Speaker Type sets the crossover: Tower and Bookshelf speakers keep their bass down "
+    "to 80 Hz, Desktop speakers hand it over below 120 Hz. "
     "Custom picks any frequency from 50 to 200 Hz.\n\n"
     "Subwoofer boost turns up the redirected bass (Creative's subwoofer boost, on or off).")
 # the same on a card without the AE-9's RCA out (AE-7, AE-5): its 3.5 mm jacks
@@ -2479,6 +2533,7 @@ class SpeakerSetup(QWidget):
         self.spk_type = QComboBox()
         for name, hz in C.SPEAKER_TYPES.items():
             self.spk_type.addItem(f"{name} ({hz} Hz)", hz)
+            self.spk_type.setItemData(self.spk_type.count() - 1, name, Qt.UserRole + 1)
         self.spk_type.addItem("Custom", None)
         self.spk_type.setMinimumWidth(170)
         self.spk_type.activated.connect(self._pick_type)
@@ -2580,14 +2635,24 @@ class SpeakerSetup(QWidget):
     def _pick_type(self, i):
         hz = self.spk_type.itemData(i)
         if hz is not None:
+            self.ctx.settings["speaker_type"] = self.spk_type.itemData(i, Qt.UserRole + 1)
             self.card.set(C.BASS_XOVER, hz)
             self.refresh()
+
+    def _type_index(self, hz):
+        """The type shown for a crossover: the one last picked when it sets
+        this frequency (Tower and Bookshelf share 80 Hz), else the first that
+        does, else Custom."""
+        picked = self.ctx.settings["speaker_type"]
+        if C.SPEAKER_TYPES.get(picked) == hz:
+            return list(C.SPEAKER_TYPES).index(picked)
+        k = self.spk_type.findData(hz)
+        return k if k >= 0 else self.spk_type.count() - 1
 
     def _xover_moved(self, v):
         hz = v * 10
         self.xover_val.setText(f"{hz} Hz")
-        k = self.spk_type.findData(hz)
-        self.spk_type.setCurrentIndex(k if k >= 0 else self.spk_type.count() - 1)
+        self.spk_type.setCurrentIndex(self._type_index(hz))
         self._xover_set(hz)
 
     def _set_sub_boost(self, on):
@@ -2645,8 +2710,7 @@ class SpeakerSetup(QWidget):
         hz = card.get(C.BASS_XOVER, 80) or 80
         self._show(self.xover, round(hz / 10))
         self.xover_val.setText(f"{hz} Hz")
-        k = self.spk_type.findData(hz)
-        self.spk_type.setCurrentIndex(k if k >= 0 else self.spk_type.count() - 1)
+        self.spk_type.setCurrentIndex(self._type_index(hz))
         self.sub_boost.setVisible(card.has(C.BASS_SUB_BOOST) or card.has(C.BASS_SUB_GAIN_OLD))
         self.sub_boost.blockSignals(True)
         self.sub_boost.setChecked(self._sub_boost_on())

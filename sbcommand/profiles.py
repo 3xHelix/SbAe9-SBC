@@ -3,7 +3,9 @@
 
 "Default" is what the driver (and Windows) start with. Gaming, Movie and
 Music are starting points in the spirit of the Creative app's stock
-profiles; users can save their own on top.
+profiles. Concert to Adventure and Action have the effect levels of
+Creative's stock profiles of those names (the EQ left off: theirs carry
+none). Users can save their own on top.
 """
 
 import copy
@@ -63,6 +65,28 @@ BUILTIN = [
     _p("Night", "night", "Built-in",
        {"Surround": (True, 40), "Crystalizer": (False, 50), "Bass": (False, 50),
         "Smart Volume": (True, 80), "Dialog Plus": (True, 50)}, sv_mode="Night"),
+    _p("Concert", "concert", "Built-in",
+       {"Surround": (True, 67), "Crystalizer": (True, 50), "Bass": (True, 40),
+        "Smart Volume": (True, 60), "Dialog Plus": (False, 50)}),
+    _p("Stadium", "stadium", "Built-in",
+       {"Surround": (True, 40), "Crystalizer": (False, 50), "Bass": (False, 50),
+        "Smart Volume": (True, 74), "Dialog Plus": (True, 30)}),
+    _p("FPS", "fps", "Built-in",
+       {"Surround": (True, 12), "Crystalizer": (True, 65), "Bass": (True, 20),
+        "Smart Volume": (True, 20), "Dialog Plus": (False, 50)}),
+    # Creative's Racing turns Bass on (20) for headphones only; one set here
+    _p("Racing", "racing", "Built-in",
+       {"Surround": (True, 30), "Crystalizer": (False, 50), "Bass": (False, 50),
+        "Smart Volume": (True, 40), "Dialog Plus": (True, 30)}),
+    _p("RPG", "rpg", "Built-in",
+       {"Surround": (True, 35), "Crystalizer": (False, 50), "Bass": (True, 20),
+        "Smart Volume": (True, 30), "Dialog Plus": (True, 15)}),
+    _p("Real Time Strategy", "strategy", "Built-in",
+       {"Surround": (False, 67), "Crystalizer": (True, 30), "Bass": (False, 50),
+        "Smart Volume": (True, 50), "Dialog Plus": (False, 50)}),
+    _p("Adventure and Action", "adventure", "Built-in",
+       {"Surround": (True, 30), "Crystalizer": (True, 20), "Bass": (False, 50),
+        "Smart Volume": (True, 30), "Dialog Plus": (False, 50)}),
 ]
 
 
@@ -119,3 +143,113 @@ def rename_user(settings, old, new):
         if p["name"] == old:
             p["name"] = new
     settings["profiles"] = users
+
+
+# --- export / import ------------------------------------------------------------
+# A profile file: {"kind": FILE_KIND, "version": 1, "profiles": [...]}, each
+# profile what the app stores (name, fx, sv_mode, eq_on, eq_preset, eq).
+FILE_KIND = "sbae9-sbc-sbx-profiles"
+FILE_VERSION = 1
+FILE_MAX = 1 << 20          # bytes: a file of profiles is a few kB
+NAME_MAX = 64
+SV_MODES = ("Normal", "Loud", "Night")
+EQ_DB = 12                  # the bands' range, +-
+
+
+def export_data(profs):
+    """The JSON-ready contents of a file with these profiles."""
+    keep = ("name", "fx", "sv_mode", "eq_on", "eq_preset", "eq")
+    return {"kind": FILE_KIND, "version": FILE_VERSION,
+            "profiles": [{k: copy.deepcopy(p[k]) for k in keep if k in p} for p in profs]}
+
+
+def _clean(raw):
+    """One profile from a file, checked; ValueError with the reason."""
+    if not isinstance(raw, dict):
+        raise ValueError("a profile isn't an object")
+    name = raw.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > NAME_MAX:
+        raise ValueError("a profile has no usable name")
+    name = name.strip()
+    fx_in = raw.get("fx")
+    if not isinstance(fx_in, dict):
+        raise ValueError(f"“{name}” has no effects")
+    fx = {}
+    for e in C.EFFECTS:
+        v = fx_in.get(e)
+        if v is None:
+            continue
+        if (not isinstance(v, (list, tuple)) or len(v) != 2 or not isinstance(v[0], bool)
+                or isinstance(v[1], bool) or not isinstance(v[1], (int, float)) or not 0 <= v[1] <= 100):
+            raise ValueError(f"“{name}”: {e} isn't [on, 0 to 100]")
+        fx[e] = [v[0], int(round(v[1]))]
+    if not fx:
+        raise ValueError(f"“{name}” has no effects")
+    sv = raw.get("sv_mode", "Normal")
+    if sv not in SV_MODES:
+        raise ValueError(f"“{name}”: unknown Smart Volume mode")
+    eq = raw.get("eq", FLAT)
+    if (not isinstance(eq, list) or len(eq) != len(FLAT)
+            or any(isinstance(x, bool) or not isinstance(x, (int, float)) or abs(x) > EQ_DB for x in eq)):
+        raise ValueError(f"“{name}”: the EQ isn't {len(FLAT)} values from -{EQ_DB} to {EQ_DB} dB")
+    preset = raw.get("eq_preset")
+    if preset is not None and (not isinstance(preset, str) or len(preset) > NAME_MAX):
+        raise ValueError(f"“{name}”: bad EQ preset name")
+    return {"name": name, "fx": fx, "sv_mode": sv, "eq_on": bool(raw.get("eq_on", False)),
+            "eq_preset": preset, "eq": list(eq)}
+
+
+def parse_file(data):
+    """The profiles in a file's parsed JSON; ValueError if it isn't one."""
+    if not isinstance(data, dict) or data.get("kind") != FILE_KIND:
+        raise ValueError("not an SBX profile file from this app")
+    if data.get("version") != FILE_VERSION:
+        raise ValueError("made by a newer version of the app")
+    profs = data.get("profiles")
+    if not isinstance(profs, list) or not profs:
+        raise ValueError("no profiles in it")
+    return [_clean(p) for p in profs]
+
+
+def free_name(settings, name):
+    """`name`, or "name (2)", "name (3)"… if a profile already has it."""
+    taken = {p["name"] for p in all_profiles(settings)}
+    if name not in taken:
+        return name
+    n = 2
+    while f"{name} ({n})" in taken:
+        n += 1
+    return f"{name} ({n})"
+
+
+def import_profiles(settings, profs):
+    """Add checked profiles as the user's own; the names they got."""
+    names = []
+    for p in profs:
+        name = free_name(settings, p["name"])
+        snap = {k: v for k, v in p.items() if k != "name"}
+        save_user(settings, name, snap)
+        names.append(name)
+    return names
+
+
+# --- one profile for both outputs, or one each ----------------------------------
+def remember_output(settings, output):
+    """With the lock off: the active profile is this output's."""
+    if settings["profile_lock"] or not output:
+        return
+    by = dict(settings["output_profiles"] or {})
+    if by.get(output) != settings["active_profile"]:
+        by[output] = settings["active_profile"]
+        settings["output_profiles"] = by
+
+
+def profile_for_output(settings, output):
+    """With the lock off: the profile to load now that `output` plays, or
+    None (locked, nothing kept for it, it's gone, or it's already active)."""
+    if settings["profile_lock"] or not output:
+        return None
+    name = (settings["output_profiles"] or {}).get(output)
+    if not name or name == settings["active_profile"] or not find(settings, name):
+        return None
+    return name

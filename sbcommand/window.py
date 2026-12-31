@@ -73,6 +73,9 @@ class Context(QObject):
         self._keep_default_until = 0.0
         self._sink_before = None       # the AE-9 output before the switch
         self.pw.updated.connect(self._keep_default)
+        # the lock off: Speakers and Headphones each keep their own SBX profile
+        self.profile_changed.connect(self._remember_output_profile)
+        self.card.changed.connect(self._output_profile)
 
     def rate_set(self):
         """The rates the card plays right now (Direct Mode, 5.1, driver options)."""
@@ -292,6 +295,24 @@ class Context(QObject):
     def _on_card_rate(self, name=None):
         if name in (None, True, False, C.DIRECT):
             self.apply_rate()
+
+    def _remember_output_profile(self):
+        if self.card.present:
+            profiles.remember_output(self.settings, self.card.get_item(C.OUTPUT))
+
+    def _output_profile(self, name):
+        """The output switched (here, on the card's knob or from the panel):
+        with the lock off, load the profile last picked on that output."""
+        if name != C.OUTPUT or not self.card.present:
+            return
+        prof = profiles.find(self.settings, profiles.profile_for_output(
+            self.settings, self.card.get_item(C.OUTPUT)) or "")
+        if prof:
+            self.card.apply(prof)
+            self.settings["active_profile"] = prof["name"]
+            self.profile_changed.emit()
+        else:
+            self._remember_output_profile()
 
     def _on_pw_rate(self, *_):
         self.apply_rate()

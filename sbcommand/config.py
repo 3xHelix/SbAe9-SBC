@@ -80,6 +80,9 @@ DEFAULTS = {
     "update_skip": "",       # a version the user said to skip
     "peq_bands": [],         # "Make custom profile" > Parametric EQ's bands, kept between uses
     "lighting": {},          # the AE-5's LED strip (Lighting page): mode, colours, brightness
+    "speaker_type": None,    # Speaker Setup's type last picked (Tower and Bookshelf share 80 Hz)
+    "profile_lock": True,    # one SBX profile for Speakers and Headphones; off: each output keeps its own
+    "output_profiles": {},   # with the lock off: "Speakers" / "Headphones" -> the profile last picked there
 }
 # (and "cards", written only once another card has a setting: per-card
 # settings of cards other than the AE-9, by ALSA id: {"AE7": {"rate_mode": ...}})
