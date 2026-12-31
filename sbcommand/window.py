@@ -534,6 +534,22 @@ AE5_OFF_TITLE = "Sound BlasterX AE-5 found: its experimental support is off."
 AE5_REBOOT = " Run this in a terminal and reboot to try it (see the driver's docs/AE5.md):"
 AE5_OFF_BAR = "Sound BlasterX AE-5 found: experimental support is off (sudo ae9-ae5-enable)."
 AE5_UNBOUND_BAR = "Sound BlasterX AE-5 found: enabling its support isn't finished (ae9-ae5-enable --status)."
+# The support on but Creative's DSP firmware not installed (driver 0.15.2,
+# kit 0.9.2): the command is ae-get-firmware, or the opt-in command when the
+# images are only in the old place (it copies them); then reboot
+FIRMWARE_TITLE = {"ae7": "Sound Blaster AE-7 found: its DSP firmware isn't installed.",
+                  "ae5": "Sound BlasterX AE-5 found: its DSP firmware isn't installed."}
+FIRMWARE_STEPS = " Run this in a terminal, then reboot (see the driver's README):"
+FIRMWARE_BAR = {"ae7": "Sound Blaster AE-7 found: its support is on, but its DSP firmware "
+                       "isn't installed ({command}, then reboot).",
+                "ae5": "Sound BlasterX AE-5 found: its support is on, but its DSP firmware "
+                       "isn't installed ({command}, then reboot)."}
+
+
+def firmware_info(key):
+    """The "firmware" state's (words, command, reboot), the command by its
+    installed name and for where the images are (ae9.waiting_info)."""
+    return ae9.waiting_info(key, "firmware", which=C._which)
 # A card on the kernel's ca0132 driver while the app's opt-in is off
 CA0132_OFFER_TITLE = "{name} found, on the kernel's ca0132 driver."
 CA0132_OFFER_SUB = ("Sound Blaster Command can manage it in an experimental mode, with what "
@@ -557,6 +573,8 @@ def no_card_reason(card):
     off = C.waiting()
     if off:
         key, state = off
+        if state == "firmware":
+            return FIRMWARE_BAR[key].format(command=firmware_info(key)[1])
         if key == "ae5":
             return C.tool_text(AE5_UNBOUND_BAR if state == "unbound" else AE5_OFF_BAR)
         return C.tool_text(AE7_PARKED_BAR if state == "parked" else AE7_OFF_BAR)
@@ -634,8 +652,11 @@ class NoCardPage(QWidget):
         if off:
             key, state = off
             title, reboot_words = WAITING_SCREEN[key]
-            self.title.setText(title)
             words, command, reboot = ae9.WAITING[key][state]
+            if state == "firmware":
+                title, reboot_words = FIRMWARE_TITLE[key], FIRMWARE_STEPS
+                words, command, reboot = firmware_info(key)
+            self.title.setText(title)
             self.sub.setText(words + (reboot_words if reboot else AE7_CHECK))
             self.steps.setText(C.tool_text(command))
             self.copy_btn.setText("Copy command")

@@ -365,6 +365,7 @@ def reset():
     if C.ae9.boards.ROOT.startswith(_TMP):      # never the machine's own
         shutil.rmtree(os.path.join(C.ae9.boards.ROOT, "sys", "bus", "pci"), ignore_errors=True)
         shutil.rmtree(os.path.join(C.ae9.boards.ROOT, "etc"), ignore_errors=True)
+        shutil.rmtree(os.path.join(C.ae9.boards.ROOT, "lib"), ignore_errors=True)   # firmware
     DSP_PATH["ready"] = True
     DRIVER.update({"loaded": True, "listed": True, "reload_tool": False})
     if os.path.exists(RELOAD_NOTICE):

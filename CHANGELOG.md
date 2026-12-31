@@ -5,6 +5,12 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
 ## Unreleased
 
+- AE-7 / AE-5 with the support on but Creative's DSP firmware not installed
+  (driver 0.15.2 then leaves the card to the kernel's driver): the window
+  says so and offers the command that fixes it (`sudo ae-get-firmware`
+  with Creative's AE-9 installer, or `sudo ae-ae7-enable` / `ae-ae5-enable`
+  when the firmware is only in the old place), then a reboot, instead of
+  saying the support is off.
 - Tests use kit 0.9.2 (a fake AE-7 from a real card on driver 0.15.1).
 
 ## 0.32.1 (2026-12-30)
