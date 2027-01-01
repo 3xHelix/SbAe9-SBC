@@ -37,6 +37,7 @@ class SpeakerSetupCase(S.AppTestCase):
 
 class SpeakerSetupTest(SpeakerSetupCase):
     live = True     # the Playback page on the realistic fake card
+    greys = True    # drivers before 0.15.3 (SpeakerSetup0153Test: 0.15.3)
 
     def test_greyed_in_direct_mode_with_a_way_out(self):
         self.add_controls()
@@ -169,6 +170,25 @@ class OlderDriverSpeakerSetupTest(SpeakerSetupCase):
         st.refresh()
         self.assertTrue(st.sub_boost.isChecked())
 
+
+
+class SpeakerSetup0153Test(SpeakerSetupCase):
+    """Driver 0.15.3 greys nothing out: the tab follows Direct Mode itself."""
+    live = True
+
+    def test_follows_direct_mode_from_outside(self):
+        self.add_controls()
+        st = self.setup_tab()
+        self.assertTrue(st.box.isEnabled())
+        self.mixer.external(C.DIRECT, True)
+        S.process(50)
+        self.assertFalse(self.mixer.controls[C.BASS_REDIRECT].inactive)
+        self.assertFalse(st.box.isEnabled())
+        self.assertTrue(st.direct_banner.isVisible())
+        self.mixer.external(C.DIRECT, False)
+        S.process(50)
+        self.assertTrue(st.box.isEnabled())
+        self.assertFalse(st.direct_banner.isVisible())
 
 if __name__ == "__main__":
     unittest.main()

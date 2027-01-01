@@ -33,7 +33,9 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
   on, the page still says the EQ isn't heard.
 - AE-5 Lighting: driver 0.15.3 has the LED controls without an option;
   the page and README say so (`ae5_led=1` only on 0.15.1 and 0.15.2).
-- Tests use kit 0.9.3 (the fake AE-9 from a real card on driver 0.15.2).
+- Tests use kit 0.10.0: the fake cards follow driver 0.15.3 (nothing greyed
+  out, the AE-9 keeps an SBX write made in Direct Mode, the AE-5's LED
+  controls always there), with the earlier drivers' tests kept as well.
 
 ## 0.32.2 (2026-12-30)
 

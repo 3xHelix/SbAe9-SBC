@@ -245,14 +245,14 @@ MIXER_SPEC = [None]
 # The AE-9 the fake starts as: driver 0.6.8's snapshot (the default), or with
 # AppTestCase.live the whole card as the driver has it today, following the
 # driver's Direct Mode / SBX / EQ rule (`eq_alone` False: the rule before 0.14).
-MIXER_LIVE = {"live": False, "eq_alone": True}
+MIXER_LIVE = {"live": False, "eq_alone": True, "greys": False}
 
 
 class CardMixer(FakeMixer):
     def __init__(self, idx=0, spec=None):
         spec = spec if spec is not None else MIXER_SPEC[0]
         super().__init__(idx, spec, live=MIXER_LIVE["live"] and spec is None,
-                         eq_alone=MIXER_LIVE["eq_alone"])
+                         eq_alone=MIXER_LIVE["eq_alone"], greys=MIXER_LIVE["greys"])
 
 
 def use_controls(name):
@@ -355,7 +355,7 @@ def reset():
     global PW
     PW.__init__()
     MIXER_SPEC[0] = None
-    MIXER_LIVE.update(live=False, eq_alone=True)
+    MIXER_LIVE.update(live=False, eq_alone=True, greys=False)
     C.select(None)
     C.look_for_ca0132(False)
     sound_cards()
@@ -410,10 +410,12 @@ class AppTestCase(unittest.TestCase):
     `live`: the realistic fake card (FakeMixer(live=True)) instead of the
     0.6.8 snapshot."""
     live = False
+    greys = False   # True: the fake greys controls out as drivers before 0.15.3 do (kit 0.10.0)
 
     def setUp(self):
         reset()
         MIXER_LIVE["live"] = self.live
+        MIXER_LIVE["greys"] = self.greys
         self.setup_card()
         from sbcommand.window import Context
         self.ctx = Context()

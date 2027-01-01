@@ -11,6 +11,7 @@ from sbcommand import card as C, pages
 
 class SbxPageTest(S.AppTestCase):
     live = True
+    greys = True    # drivers before 0.15.3 (SbxPage0153Test: 0.15.3)
 
     def page_in(self, direct=False, sbx=False):
         if direct:
@@ -99,6 +100,44 @@ class SbxPageTest(S.AppTestCase):
         S.process(50)
         self.assertEqual(pg.effects["Bass"].switch.isChecked(), want)
 
+
+
+class SbxPage0153Test(SbxPageTest):
+    """Driver 0.15.3: nothing greyed out, and the AE-9 keeps an SBX write
+    made in Direct Mode (no snap-back). The page follows Direct Mode itself."""
+    greys = False
+
+    def test_switch_turns_sbx_on_and_off(self):
+        pg = self.page_in(sbx=False)
+        pg.sbx.setChecked(True)
+        S.process(20)
+        self.assertTrue(self.card(C.SBX))
+        pg.sbx.setChecked(False)
+        S.process(20)
+        self.assertFalse(self.card(C.SBX))
+        self.assertFalse(self.inactive(C.fx_switch("Crystalizer")))
+
+    def test_refused_write_snaps_back(self):
+        """No refusal on 0.15.3: the switch stays locked in Direct Mode."""
+        pg = self.page_in(direct=True, sbx=True)
+        self.assertFalse(pg.sbx.isEnabled())
+        self.ctx.card.set(C.SBX, False)
+        S.process(50)
+        self.assertFalse(self.card(C.SBX))
+        self.assertFalse(pg.sbx.isChecked())
+
+    def test_effect_changes_kept_while_sbx_off(self):
+        pg = self.page_in(sbx=False)
+        fx = C.fx_switch("Crystalizer")
+        want = not self.card(fx)
+        pg.effects["Crystalizer"].switch.setChecked(want)
+        S.process(20)
+        self.assertEqual(self.card(fx), want)
+        self.assertFalse(self.inactive(fx))
+        pg.sbx.setChecked(True)
+        S.process(20)
+        self.assertEqual(self.card(fx), want)
+        self.assertEqual(pg.effects["Crystalizer"].switch.isChecked(), want)
 
 if __name__ == "__main__":
     unittest.main()

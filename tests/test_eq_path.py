@@ -13,6 +13,7 @@ BYPASSED = "so the EQ is bypassed"
 
 class EqPathTest(S.AppTestCase):
     live = True     # the realistic fake: it greys the EQ out as the driver does
+    greys = True    # as drivers before 0.15.3 do (EqPath0153Test: 0.15.3's, nothing greyed)
 
     def state(self, direct=False, sbx=False, scout=False, eq=True, eq_alone=True):
         """The card as a driver leaves it. On the live fake the driver's own
@@ -142,6 +143,8 @@ class EqPath0153Test(EqPathTest):
     """Driver 0.15.3 marks no effect or EQ control inactive (a restore at
     boot skipped them): the app applies the driver's rule itself, Direct
     Mode off and (SBX on or Scout Mode off)."""
+
+    greys = False
 
     def state(self, **kw):
         pg = super().state(**kw)

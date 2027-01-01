@@ -424,7 +424,7 @@ class OursCase(NoEngineTimer, OurAE5Case):
         if self.kit_leds:
             S.MIXER_SPEC[0] = ae5.controls(self.plus, led=True)
         elif self.leds:
-            S.MIXER_SPEC[0] = ae5.controls(self.plus) + led_specs(self.skip)
+            S.MIXER_SPEC[0] = ae5.controls(self.plus, led=False) + led_specs(self.skip)
         if self.stored is not None:
             st = config.Settings()
             st["lighting"] = self.stored

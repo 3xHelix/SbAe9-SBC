@@ -33,6 +33,7 @@ class HeadphoneProfileCase(S.AppTestCase):
 
 class HeadphoneProfileTest(HeadphoneProfileCase):
     live = True     # the Playback page on the realistic fake card
+    greys = True    # drivers before 0.15.3 (HeadphoneProfile0153Test: 0.15.3)
 
     def test_lists_the_drivers_models_and_sets_one(self):
         self.add()
@@ -221,6 +222,23 @@ class OlderDriverHeadphoneProfileTest(HeadphoneProfileCase):
     def test_hidden_on_older_drivers(self):
         self.assertFalse(self.playback().hp_prof_row.isVisible())
 
+
+
+class HeadphoneProfile0153Test(HeadphoneProfileCase):
+    """Driver 0.15.3 greys nothing out: the picker follows Direct Mode itself."""
+    live = True
+
+    def test_follows_direct_mode_from_outside(self):
+        self.add()
+        pg = self.playback()
+        self.assertTrue(pg.hp_prof.isEnabled())
+        self.mixer.external(C.DIRECT, True)
+        S.process(50)
+        self.assertFalse(self.mixer.controls[C.HP_PROFILE].inactive)
+        self.assertFalse(pg.hp_prof.isEnabled())
+        self.mixer.external(C.DIRECT, False)
+        S.process(50)
+        self.assertTrue(pg.hp_prof.isEnabled())
 
 if __name__ == "__main__":
     unittest.main()
