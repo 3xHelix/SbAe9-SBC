@@ -116,10 +116,11 @@ case's front-panel mic) with Line-In's own level, and the front-panel
 headphone jack's plug state. It has no head unit, optical in or native DSD.
 
 The **Lighting** page, styled after Creative's, runs the card's five LEDs
-on driver 0.15.1 loaded with its `ae5_led=1` option: on/off, the built-in
-profiles and your own, every motion (Solo, Cycle, Wave, Pulsate, Mood,
-Aurora) with its speed and direction, and brightness. Without the option
-the page stays hidden and the driver leaves the LEDs alone. The LED strip
+from driver 0.15.3 (on 0.15.1 and 0.15.2, loaded with its `ae5_led=1`
+option): on/off, the built-in profiles and your own, every motion (Solo,
+Cycle, Wave, Pulsate, Mood, Aurora) with its speed and direction, and
+brightness. Where the driver has no LED controls (`ae5_led=0`) the page
+stays hidden and the driver leaves the LEDs alone. The LED strip
 on the card's header waits for a driver that drives it.
 
 The app's AE-5 support is built from snapshots of an AE-5 Plus on the driver;
@@ -350,6 +351,7 @@ which work with every driver so far. The app shows whichever one is installed.
 | The Sound BlasterX AE-5 / AE-5 Plus (experimental); on the AE-7, the mic monitor and Line Out Virtualization | [0.15.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.0) |
 | On the AE-5, the Input select (Line-In, the front-panel mic), the front-panel headphone jack, the card's LEDs (opt-in, `ae5_led=1`); the driver's commands named `ae-*` | [0.15.1](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.1) |
 | On the AE-7, optical out plays on while Direct Mode plays 44.1 or 88.2 kHz | [0.15.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.2) |
+| On the AE-5, the card's LEDs without an option; the effects and EQ kept across a reboot in Direct Mode too | [0.15.3](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.3) |
 
 </details>
 

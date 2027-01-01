@@ -46,7 +46,7 @@ WRITE_MS = 100          # the page's writes, at most this often (both drivers)
 MIN_FRAME_MS = 50
 
 # Our driver's LED controls; every name the app uses is here and only here.
-# Driver 0.15.1 (opt-in, its ae5_led=1 option; none without it): LED Switch,
+# Driver 0.15.1 (opt-in, ae5_led=1; on by default from 0.15.3): LED Switch,
 # AE-5 On-Card LEDs and LED Brightness. The colours are R, G, B per LED, LED0
 # first; LED0 is the card LED farthest from the bracket, LED4 the one next to
 # it. The others (a zone switch, the strip) are PROPOSED, not in a driver yet:
@@ -181,8 +181,8 @@ NO_CONTROLS = ("This kernel's ca0132 driver doesn't have the AE-5's LED strip co
                "newer kernels add them.")
 NO_BYTES = ("The kernel has the AE-5's LED strip controls, but this version of the app "
             "can't write them yet.")
-NO_DRIVER_CONTROLS = ("Lighting needs SbAe9-Drv 0.15.1 or newer, with its ae5_led=1 option; "
-                      "without it the driver leaves the LEDs alone.")
+NO_DRIVER_CONTROLS = ("Lighting needs SbAe9-Drv 0.15.3 or newer (on 0.15.1 and 0.15.2, with "
+                      "its ae5_led=1 option); without it the driver leaves the LEDs alone.")
 HINT_OURS = ("Lighting on SbAe9-Drv (experimental). The app sends the motions to the card, "
              "so they run while the app runs.")
 HINT_CA0132 = ("Lighting for the AE-5's LED strip, through the kernel's ca0132 driver "

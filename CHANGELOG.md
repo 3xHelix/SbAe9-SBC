@@ -31,6 +31,8 @@ driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 - Equalizer: ready for driver 0.15.3, which no longer greys out the effect
   and EQ controls (so they survive a reboot). With SBX off and Scout Mode
   on, the page still says the EQ isn't heard.
+- AE-5 Lighting: driver 0.15.3 has the LED controls without an option;
+  the page and README say so (`ae5_led=1` only on 0.15.1 and 0.15.2).
 - Tests use kit 0.9.3 (the fake AE-9 from a real card on driver 0.15.2).
 
 ## 0.32.2 (2026-12-30)
