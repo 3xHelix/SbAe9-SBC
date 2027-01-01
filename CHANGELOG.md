@@ -3,7 +3,7 @@
 Sound Blaster Command for Linux: the UI for the Creative Sound Blaster AE-9
 driver ([SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv)).
 
-## Unreleased
+## 0.33.0 (2026-12-31)
 
 - Playback > Headphones is tidier: one note under the section, shown only
   when something's wrong (a missing file, the encoder, the card's rate,

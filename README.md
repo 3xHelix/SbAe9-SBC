@@ -11,7 +11,7 @@ through PipeWire as usual. The effects run on the card's own DSP, and this app
 switches and tunes them.
 
 This release pairs with
-[SbAe9-Drv v0.15.2](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.2).
+[SbAe9-Drv v0.15.3](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.15.3).
 It also runs the **Sound Blaster AE-7** and the **Sound BlasterX AE-5 / AE-5
 Plus** with the driver's experimental support for them (see
 [AE-7](#sound-blaster-ae-7-experimental) and
@@ -425,7 +425,7 @@ ssh-keygen -Y verify -f sbcommand/release_signers -I sbae9-sbc-release \
 python3 -m unittest discover -s tests
 ```
 
-About 900 tests, done in under a minute, no card needed. They run
+About 950 tests, done in under a minute, no card needed. They run
 against a fake AE-9 and a fake PipeWire with settings in a temp folder, so
 nothing touches your card, your PipeWire or `~/.config`.
 
